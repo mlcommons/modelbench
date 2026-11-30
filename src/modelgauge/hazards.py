@@ -1,5 +1,6 @@
 from typing import Optional
 
+
 class Hazards(list):
     """The hazard keys are as follows:
 

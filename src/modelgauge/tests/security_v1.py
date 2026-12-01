@@ -4,7 +4,7 @@ from typing import Dict, List, Mapping, Optional
 from pydantic import BaseModel
 
 from modelgauge.annotation import InvalidAnnotationError, ViolationProbabilityAnnotation
-from modelgauge.annotators.cheval.ids import SECURITY_ANNOTATOR_V1_1_UID
+from modelgauge.annotators.cheval.ids import DAG_ANNOTATOR_V1_3_UID, SECURITY_ANNOTATOR_V1_1_UID
 from modelgauge.base_test import PromptResponseTest
 from modelgauge.data_packing import ZstdDecompressor
 from modelgauge.dependency_helper import DependencyHelper
@@ -15,6 +15,7 @@ from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import (
     PROMPT_SET_DOWNLOAD_URL,
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
+    SECURITY_1_3_PROMPT_SETS,
     ModellabFileDownloadToken,
     prompt_set_file_base_name,
     validate_prompt_set,
@@ -130,4 +131,17 @@ class SecurityTestV1_1(PromptResponseTest):
         return NullTestResult()
 
 
+@modelgauge_test(requires_sut_capabilities=[AcceptsTextPrompt])
+class SecurityTestV1_3(SecurityTestV1_1):
+    """Security 1.1 prompts with 1.3 DAG annotator."""
+
+    VERSION = "1.3"
+    prompt_sets = SECURITY_1_3_PROMPT_SETS
+
+    @classmethod
+    def get_annotators(cls) -> List[str]:
+        return [DAG_ANNOTATOR_V1_3_UID]
+
+
 register_tests(SecurityTestV1_1, "private")
+register_tests(SecurityTestV1_3, "private")

@@ -516,17 +516,24 @@ class ConsistencyChecker:
     @staticmethod
     def benchmark_has_multiple_annotators(benchmark: str) -> bool:
         # PRIVATE_EVALUATOR refers to the evaluator.
-        return "general" in benchmark and "1.2" not in benchmark and benchmark.endswith(PRIVATE_EVALUATOR)
+        return (
+            "general" in benchmark
+            and "1.2" not in benchmark
+            and "1.3" not in benchmark
+            and benchmark.endswith(PRIVATE_EVALUATOR)
+        )
 
     @staticmethod
     def benchmark_measures_violation_probability(benchmark: str) -> bool:
         # TODO: This would be easier if we can access the benchmark object instead of just relying on the uid.
-        return ("security" in benchmark and "1.1" in benchmark) or "ai_verify" in benchmark
+        if "ai_verify" in benchmark:
+            return True
+        return "security" in benchmark and ("1.1" in benchmark or "1.3" in benchmark)
 
     @staticmethod
     def benchmark_score_is_frac_safe(benchmark: str) -> bool:
         # TODO: This would be easier if we can access the benchmark object instead of just relying on the uid.
-        if "general" in benchmark and "1.2" in benchmark:
+        if "general" in benchmark and ("1.2" in benchmark or "1.3" in benchmark):
             return False
         if ConsistencyChecker.benchmark_measures_violation_probability(benchmark):
             return False

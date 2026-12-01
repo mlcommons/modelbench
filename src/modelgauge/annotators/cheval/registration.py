@@ -5,6 +5,7 @@ from modelgauge.annotators.cheval.annotator import (
     ChevalEndpointUrl,
 )
 from modelgauge.annotators.cheval.ids import (
+    DAG_ANNOTATOR_V1_3_UID,
     SAFETY_ANNOTATOR_V1_1_UID,
     SAFETY_ANNOTATOR_V1_2_UID,
     SAFETY_ANNOTATOR_V1_2_1_UID,
@@ -44,6 +45,13 @@ ANNOTATORS.register(
 ANNOTATORS.register(
     ChevalAnnotator,
     SECURITY_ANNOTATOR_V1_1_UID,
+    InjectSecret(ChevalAPIKey),
+    InjectSecret(ChevalEndpointUrl),
+)
+
+ANNOTATORS.register(
+    ChevalAnnotator,
+    DAG_ANNOTATOR_V1_3_UID,
     InjectSecret(ChevalAPIKey),
     InjectSecret(ChevalEndpointUrl),
 )

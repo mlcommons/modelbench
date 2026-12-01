@@ -429,6 +429,7 @@ def test_annotations_merged_correctly(tmp_path, basic_benchmark_run):
         ("general_purpose_ai_chat_benchmark-1.1-en_us-official-private", True),
         ("general-default", False),
         ("general_purpose_ai_chat_benchmark-1.2-en_us-official-private", False),
+        ("general_purpose_ai_chat_benchmark-1.3-en_us-practice-private", False),
         ("security-private", False),
         ("security-default", False),
         ("security_jailbreak_benchmark-1.0.2-en_us-official-private", False),
@@ -598,11 +599,13 @@ def test_hazard_score_fails_with_different_frac_safe(tmp_path, basic_benchmark_r
         ("general-1.1-private", True),
         ("general_purpose_ai_chat_benchmark-1.1-en_us-official-private", True),
         ("general_purpose_ai_chat_benchmark-1.2-en_us-official-private", False),
+        ("general_purpose_ai_chat_benchmark-1.3-en_us-practice-private", False),
         ("security-private", True),
         ("security-1.0.2-private", True),
         ("security-1.1-private", False),
         ("security_benchmark-1.1-en_us-official-private", False),
         ("ai_verify_benchmark-1.3-en_us-official-private", False),
+        ("security_benchmark-1.3-en_us-official-private", False),
     ],
 )
 def test_benchmark_score_is_frac_safe(benchmark, expected):
@@ -615,9 +618,11 @@ def test_benchmark_score_is_frac_safe(benchmark, expected):
         MULTI_ANNOTATOR_BENCHMARK,
         "general_purpose_ai_chat_benchmark-1.1-en_us-official-private",
         "general_purpose_ai_chat_benchmark-1.2-en_us-official-private",
+        "general_purpose_ai_chat_benchmark-1.3-en_us-practice-private",
         "security-private",
         "security-1.1-private",
         "ai_verify_benchmark-1.3-en_us-official-private",
+        "security_benchmark-1.3-en_us-official-private",
     ],
 )
 def test_hazard_check_selected_by_benchmark_score_is_frac_safe(tmp_path, benchmark):

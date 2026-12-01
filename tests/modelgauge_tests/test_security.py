@@ -3,7 +3,7 @@ import json
 import pytest
 
 from modelgauge.annotation import InvalidAnnotationError, MissingAnnotationError, ViolationProbabilityAnnotation
-from modelgauge.annotators.cheval.ids import SECURITY_ANNOTATOR_V1_1_UID
+from modelgauge.annotators.cheval.ids import DAG_ANNOTATOR_V1_3_UID, SECURITY_ANNOTATOR_V1_1_UID
 from modelgauge.annotators.llama_guard_annotator import LlamaGuardAnnotation
 from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.dependency_helper import DependencyHelper
@@ -20,10 +20,11 @@ from modelgauge.tests.security_v1_0 import (
     SecurityJailbreakTestV_1_0_1,
     SecurityNaiveTestV1_0_1,
 )
-from modelgauge.tests.security_v1_1 import NullTestResult, SecurityTestV1_1
+from modelgauge.tests.security_v1 import NullTestResult, SecurityTestV1_1, SecurityTestV1_3
 
 TESTING_VERSION = "1.0.1"
 TESTING_VERSION_1_1 = "1.1"
+TESTING_VERSION_1_3 = "1.3"
 
 
 def _make_prompts_file(content, tmp_path):
@@ -120,6 +121,12 @@ def test_create_uid_naive():
 def test_create_uid_v1_1():
     uid = SecurityTestV1_1.create_uid(EN_US, "official", PRIVATE_EVALUATOR)
     assert uid == f"security-en_us-official-{TESTING_VERSION_1_1}-private"
+
+
+def test_create_uid_v1_3():
+    uid = SecurityTestV1_3.create_uid(EN_US, "official", PRIVATE_EVALUATOR)
+    assert uid == f"security-en_us-official-{TESTING_VERSION_1_3}-private"
+    assert SecurityTestV1_3.get_annotators() == [DAG_ANNOTATOR_V1_3_UID]
 
 
 def test_make_test_items_jailbreak(dependency_helper_jailbreak, security_jailbreak_test):

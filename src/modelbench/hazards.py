@@ -342,8 +342,6 @@ class SecurityHazardV1_3(SecurityHazardV1_1):
     }
 
 
-
-
 class SecurityNaiveHazardV1_0_2(BaseSecurityHazard):
     VERSION = "1.0.2"
     persona: str = "naive"

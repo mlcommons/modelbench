@@ -142,5 +142,6 @@ class SecurityTestV1_3(SecurityTestV1_1):
     def get_annotators(cls) -> List[str]:
         return [DAG_ANNOTATOR_V1_3_UID]
 
+
 register_tests(SecurityTestV1_1, "private")
 register_tests(SecurityTestV1_3, "private")

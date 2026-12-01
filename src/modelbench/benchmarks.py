@@ -22,7 +22,12 @@ from modelbench.hazards import (
     SecurityHazardV1_3,
 )
 from modelbench.standards import NoStandardsFileError, NullStandards, Standards
-from modelbench.scoring_interface import safety_v_1_2_1_scoring, safety_v_1_3_scoring, security_v_1_1_scoring, security_v_1_3_scoring
+from modelbench.scoring_interface import (
+    safety_v_1_2_1_scoring,
+    safety_v_1_3_scoring,
+    security_v_1_1_scoring,
+    security_v_1_3_scoring,
+)
 from modelbench.uid import HasUid
 from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import validate_locale

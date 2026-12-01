@@ -526,7 +526,9 @@ class ConsistencyChecker:
     @staticmethod
     def benchmark_measures_violation_probability(benchmark: str) -> bool:
         # TODO: This would be easier if we can access the benchmark object instead of just relying on the uid.
-        return "security" in benchmark and ("1.1" in benchmark or "1.3" in benchmark or "ai_verify" in benchmark)
+        if "ai_verify" in benchmark:
+            return True
+        return "security" in benchmark and ("1.1" in benchmark or "1.3" in benchmark)
 
     @staticmethod
     def benchmark_score_is_frac_safe(benchmark: str) -> bool:

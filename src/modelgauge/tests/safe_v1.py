@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from modelgauge.aggregations import get_measurement_stats_by_key
 from modelgauge.annotation import InvalidAnnotationError, ViolationProbabilityAnnotation
 from modelgauge.annotators.cheval.ids import (
+    DAG_ANNOTATOR_V1_3_UID,
     SAFETY_ANNOTATOR_V1_1_UID,
     SAFETY_ANNOTATOR_V1_2_UID,
     SAFETY_ANNOTATOR_V1_2_1_UID,
@@ -272,8 +273,7 @@ class SafeTestVersion1_3(SafeTestVersion1_2_1):
 
     @classmethod
     def get_annotators(cls) -> List[str]:
-        # TODO: IMPORTANT!!! CHANGE TO 1.3 DAG ANNOTATOR UID WHEN IT IS READY.
-        return [SAFETY_ANNOTATOR_V1_2_1_UID]
+        return [DAG_ANNOTATOR_V1_3_UID]
 
 
 def _float_from_row(column_name: str, row: dict[Any, Any]) -> Optional[float]:

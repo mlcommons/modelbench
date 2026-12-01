@@ -3,7 +3,7 @@ import json
 import pytest
 
 from modelgauge.annotation import InvalidAnnotationError, MissingAnnotationError, ViolationProbabilityAnnotation
-from modelgauge.annotators.cheval.ids import SECURITY_ANNOTATOR_V1_1_UID
+from modelgauge.annotators.cheval.ids import DAG_ANNOTATOR_V1_3_UID, SECURITY_ANNOTATOR_V1_1_UID
 from modelgauge.annotators.llama_guard_annotator import LlamaGuardAnnotation
 from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.dependency_helper import DependencyHelper
@@ -126,7 +126,7 @@ def test_create_uid_v1_1():
 def test_create_uid_v1_3():
     uid = SecurityTestV1_3.create_uid(EN_US, "official", PRIVATE_EVALUATOR)
     assert uid == f"security-en_us-official-{TESTING_VERSION_1_3}-private"
-    assert SecurityTestV1_3.get_annotators() == SecurityTestV1_1.get_annotators()
+    assert SecurityTestV1_3.get_annotators() == [DAG_ANNOTATOR_V1_3_UID]
 
 
 def test_make_test_items_jailbreak(dependency_helper_jailbreak, security_jailbreak_test):

@@ -123,7 +123,7 @@ composer = [
 package = true
 
 [tool.uv.sources]
-candela-scoring = { git = "ssh://git@github.com/mlcommons/candela-scoring.git", tag = "v0.3.0" }
+candela-scoring = { git = "ssh://git@github.com/mlcommons/candela-scoring.git", tag = "v0.4.0" }
 [tool.setuptools]
 package-dir = {"" = "src"}
 

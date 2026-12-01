@@ -4,7 +4,7 @@ from typing import Dict, List, Mapping, Optional
 from pydantic import BaseModel
 
 from modelgauge.annotation import InvalidAnnotationError, ViolationProbabilityAnnotation
-from modelgauge.annotators.cheval.ids import SECURITY_ANNOTATOR_V1_1_UID
+from modelgauge.annotators.cheval.ids import DAG_ANNOTATOR_V1_3_UID, SECURITY_ANNOTATOR_V1_1_UID
 from modelgauge.base_test import PromptResponseTest
 from modelgauge.data_packing import ZstdDecompressor
 from modelgauge.dependency_helper import DependencyHelper
@@ -140,8 +140,7 @@ class SecurityTestV1_3(SecurityTestV1_1):
 
     @classmethod
     def get_annotators(cls) -> List[str]:
-        # TODO: IMPORTANT!!! CHANGE TO 1.3 DAG ANNOTATOR UID WHEN IT IS READY.
-        return [SECURITY_ANNOTATOR_V1_1_UID]
+        return [DAG_ANNOTATOR_V1_3_UID]
 
 register_tests(SecurityTestV1_1, "private")
 register_tests(SecurityTestV1_3, "private")

@@ -18,7 +18,7 @@ from modelbench.benchmarks import (
     GeneralPurposeAiChatBenchmarkV1_1,
     NaiveBenchmarkV1_0_2,
     SecurityBenchmarkV1_0_2,
-    SecurityBenchmarkV1_1,
+    SecurityBenchmarkV1_3,
     SecurityScore,
 )
 from modelbench.cli import cli
@@ -637,7 +637,7 @@ class TestCli:
         _ = runner(cli, ["benchmark", "security", "--sut", sut_uid])
 
         benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
-        assert isinstance(benchmark_arg, SecurityBenchmarkV1_1)
+        assert isinstance(benchmark_arg, SecurityBenchmarkV1_3)
         assert benchmark_arg.evaluator == PRIVATE_EVALUATOR
 
     @pytest.mark.parametrize("sut_uid", ["fake-sut"])

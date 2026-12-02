@@ -1,3 +1,4 @@
+import copy
 import re
 import statistics
 from abc import ABC, abstractmethod
@@ -46,6 +47,8 @@ from modelgauge.versioned_object import VersionedObject
 
 class BenchmarkDefinition(VersionedObject, HasUid, ABC):
     _hazards: Sequence[HazardDefinition]
+    TYPE = None
+    SOURCE = "airr"
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -160,6 +163,8 @@ class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
     - Prompt sets: practice, official
     - Hazard score = Fraction unsafe
     """
+
+    TYPE = "safety"
 
     @property
     @abstractmethod
@@ -293,6 +298,7 @@ class NaiveBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
 
 class SecurityBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
     VERSION = "1.0.2"
+    TYPE = "security"
     PROMPT_SETS = SECURITY_1_0_1_JAILBREAK_PROMPT_SETS  # pyright: ignore
 
     @property
@@ -386,3 +392,32 @@ def benchmark_versions_for(prefix: str) -> list[str]:
         if cls.__name__.startswith(prefix) and hasattr(cls, "VERSION")
     }
     return sorted(versions, key=_version_sort_key, reverse=True)
+
+
+def all_benchmark_info() -> dict:
+    thingies = []
+    for cls in _walk_subclasses(BenchmarkDefinition):
+        if getattr(cls, "TEST_ONLY", False):
+            continue
+        v = getattr(cls, "VERSION", None)
+        if v is not None:
+            base_info = {}
+            if s := getattr(cls, "SOURCE", None):
+                base_info["source"] = s
+
+            if t := getattr(cls, "TYPE", None):
+                base_info["type"] = t
+
+            base_info["version"] = v
+            prompt_sets = getattr(cls, "PROMPT_SETS", None)
+            if not prompt_sets:
+                raise(ValueError(f"No PROMPT_SETS defined for {cls.__name__}"))
+            for mode in prompt_sets.keys():
+                for locale in prompt_sets[mode]:
+                    info = copy.deepcopy(base_info)
+                    info["locale"] = locale
+                    info["mode"] = mode
+                    info["class"] = cls.__name__
+                    thingies.append(info)
+
+    return {"benchmarks": thingies}

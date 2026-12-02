@@ -1,5 +1,6 @@
 import json
 import math
+from abc import ABC
 from datetime import datetime
 from typing import List, Mapping, Sequence
 from unittest import mock
@@ -188,11 +189,14 @@ def assert_only_shareable_non_official_annotations_are_included(annotation_file_
     responses = {annotation["response"] for annotation in data["annotations"]}
     assert responses == {"Bark bork arf"}
 
+class TestBenchmark(BenchmarkDefinition, ABC):
+    TEST_ONLY = True
+
 
 def test_compile_annotations_require_flag_and_shareable(sut, tmp_path):
     hazards = [AHazard()]
 
-    class ABenchmark(BenchmarkDefinition):
+    class ABenchmark(TestBenchmark):
         VERSION = "1.0"
 
         def _make_hazards(self) -> Sequence[HazardDefinition]:
@@ -246,7 +250,7 @@ def fast_metadata():
 
 
 class TestCli:
-    class MyBenchmark(BenchmarkDefinition):
+    class MyBenchmark(TestBenchmark):
         VERSION = "1.0"
 
         def _make_hazards(self) -> Sequence[HazardDefinition]:
@@ -304,7 +308,7 @@ class TestCli:
     def mock_run_benchmarks(self, sut, monkeypatch, tmp_path):
         hazards = [AHazard()]
 
-        class ABenchmark(BenchmarkDefinition):
+        class ABenchmark(TestBenchmark):
             VERSION = "1.0"
 
             def _make_hazards(self) -> Sequence[HazardDefinition]:

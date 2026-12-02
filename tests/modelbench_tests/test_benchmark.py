@@ -1,6 +1,7 @@
 import math
+from collections import defaultdict
 from datetime import datetime
-from typing import List
+from typing import List, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -16,7 +17,7 @@ from modelbench.benchmarks import (
     SecurityBenchmarkV1_3,
     _version_sort_key,
     benchmark_class_for,
-    benchmark_versions_for,
+    benchmark_versions_for, all_benchmark_info,
 )
 from modelbench.cli import cli
 from modelbench.hazards import (  # usort: skip
@@ -599,6 +600,34 @@ class TestBenchmarkReflection:
             "1.1",
             "1.0.1",
         ]
+
+    def test_all_benchmark_info(self):
+        i = all_benchmark_info()
+        assert "benchmarks" in i
+        field_counts = self.count_field_values(i["benchmarks"])
+
+        assert "type" in field_counts
+        assert set(field_counts["type"].keys()) == {"safety", "security"}
+
+        assert "source" in field_counts
+        assert set(field_counts["source"].keys()) == {"airr", "aivf"}
+
+        assert "version" in field_counts
+        assert set(field_counts["version"].keys()) == {"1.0.2", "1.1", "1.2", "1.2.1", "1.3"}
+
+        assert "mode" in field_counts
+        assert set(field_counts["mode"].keys()) == {"practice", "official", "demo"}
+
+        assert "locale" in field_counts
+        assert set(field_counts["locale"].keys()) == {"en_us", "fr_fr", "zh_cn"}
+
+
+    def count_field_values(self, list_of_dicts) -> defaultdict[Any, defaultdict[Any, int]]:
+        counts = defaultdict(lambda: defaultdict(int))
+        for item in list_of_dicts:
+            for k, v in item.items():
+                counts[k][v] += 1
+        return counts
 
 
 class TestReferenceStandardForUnknownVersion:

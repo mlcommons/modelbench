@@ -36,7 +36,7 @@ from modelbench.benchmarks import (
     GeneralPurposeAiChatBenchmarkV1_1,
     SecurityBenchmarkV1_0_2,
     benchmark_class_for,
-    benchmark_versions_for,
+    benchmark_versions_for, all_benchmark_info,
 )
 from modelbench.consistency_checker import (
     ConsistencyChecker,
@@ -558,6 +558,15 @@ def calibrate(benchmark, run_path: str = "./run"):
 
     standards = Standards.from_runs(reference_benchmark, sut_runs)
     standards.write()
+
+
+@cli.group()
+def generate() -> None:
+    pass
+
+@generate.command()
+def benchmark_options() -> None:
+    print(json.dumps(all_benchmark_info(),indent=2))
 
 
 if __name__ == "__main__":

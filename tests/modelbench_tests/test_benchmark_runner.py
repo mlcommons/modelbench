@@ -61,6 +61,7 @@ class _CustomAnnotation(Annotation):
 
 class ABenchmark(BenchmarkDefinition):
     VERSION = "1.0"
+    TEST_ONLY = True
 
     def __init__(self, tests, path=None, calibrated=True):
         self._tests = tests

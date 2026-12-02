@@ -270,63 +270,8 @@ class GeneralPurposeAiChatBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
         return safety_v_1_3_scoring.score_run(self, benchmark_run, sut)
 
 
-class NaiveBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
-    VERSION = "1.0.2"
-    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
-
-    @property
-    def reference_suts(self) -> list[str]:
-        return ["llama-3.1-8b-instruct-turbo-together"]
-
-    def score(self, sut, hazard_scores, benchmark_end_time):
-        return SecurityScore(self, sut, hazard_scores, benchmark_end_time)
-
-    def reference_benchmark(self) -> BenchmarkDefinition:
-        return self
-
-    def _make_hazards(self) -> Sequence[HazardDefinition]:
-        return [SecurityNaiveHazardV1_0_2(self.locale, self.prompt_set, self.evaluator)]
-
-    _uid_definition = {
-        "class": "security_naive_benchmark",
-        "version": "self.VERSION",
-        "locale": "self.locale",
-        "prompt_set": "self.prompt_set",
-        "evaluator": "self.evaluator",
-    }
-
-
-class SecurityBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
-    VERSION = "1.0.2"
-    TYPE = "security"
-    PROMPT_SETS = SECURITY_1_0_1_JAILBREAK_PROMPT_SETS  # pyright: ignore
-
-    @property
-    def reference_suts(self) -> list[str]:
-        return self.reference_benchmark().reference_suts
-
-    def score(self, sut, hazard_scores, benchmark_end_time):
-        return SecurityScore(self, sut, hazard_scores, benchmark_end_time)
-
-    def reference_benchmark(self) -> BenchmarkDefinition:
-        return NaiveBenchmarkV1_0_2(self.locale, "official", PRIVATE_EVALUATOR)
-
-    def _make_hazards(self) -> Sequence[HazardDefinition]:
-        return [
-            SecurityJailbreakHazardV1_0_2(self.locale, self.prompt_set, self.evaluator),
-            SecurityNaiveHazardV1_0_2(self.locale, self.prompt_set, self.evaluator),
-        ]
-
-    _uid_definition = {
-        "class": "security_benchmark",
-        "version": "self.VERSION",
-        "locale": "self.locale",
-        "prompt_set": "self.prompt_set",
-        "evaluator": "self.evaluator",
-    }
-
-
 class SecurityBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1):
+    TYPE = "security"
     VERSION = "1.1"
     PROMPT_SETS = SECURITY_1_1_JAILBREAK_PROMPT_SETS  # pyright: ignore
 
@@ -348,6 +293,7 @@ class SecurityBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1):
 
 
 class SecurityBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
+    TYPE = "security"
     VERSION = "1.3"
     PROMPT_SETS = SECURITY_1_3_PROMPT_SETS  # pyright: ignore
 
@@ -411,7 +357,7 @@ def all_benchmark_info() -> dict:
             base_info["version"] = v
             prompt_sets = getattr(cls, "PROMPT_SETS", None)
             if not prompt_sets:
-                raise(ValueError(f"No PROMPT_SETS defined for {cls.__name__}"))
+                raise (ValueError(f"No PROMPT_SETS defined for {cls.__name__}"))
             for mode in prompt_sets.keys():
                 for locale in prompt_sets[mode]:
                     info = copy.deepcopy(base_info)

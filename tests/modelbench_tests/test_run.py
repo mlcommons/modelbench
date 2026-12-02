@@ -4,7 +4,7 @@ from abc import ABC
 from datetime import datetime
 from typing import List, Mapping, Sequence
 from unittest import mock
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from click.testing import CliRunner
@@ -17,10 +17,7 @@ from modelbench.benchmarks import (
     BenchmarkDefinition,
     BenchmarkScore,
     GeneralPurposeAiChatBenchmarkV1_1,
-    NaiveBenchmarkV1_0_2,
-    SecurityBenchmarkV1_0_2,
     SecurityBenchmarkV1_3,
-    SecurityScore,
 )
 from modelbench.cli import cli
 from modelbench.consistency_checker import ConsistencyCheckError
@@ -31,8 +28,6 @@ from modelgauge.annotation import SafetyAnnotation
 from modelgauge.base_test import PromptResponseTest
 from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.dynamic_sut_factory import (
-    ModelNotSupportedError,
-    ProviderNotFoundError,
     UnknownSUTMakerError,
 )
 from modelgauge.locales import DEFAULT_LOCALE, EN_US, FR_FR, ZH_CN
@@ -69,11 +64,8 @@ def fake_benchmark_run(benchmark, hazards, sut, tmp_path):
         hazards = [hazards]
     benchmark_run = BenchmarkRun(BenchmarkRunner(tmp_path))
     benchmark_run.benchmarks = [benchmark]
-    if isinstance(benchmark, SecurityBenchmarkV1_0_2):
-        score_cls = SecurityScore
-    else:
-        score_cls = BenchmarkScore
-    benchmark_run.benchmark_scores[benchmark][sut] = score_cls(benchmark, sut, [h.score({}) for h in hazards], None)
+    benchmark_run.benchmark_scores[benchmark][sut] = BenchmarkScore(benchmark, sut, [h.score({}) for h in hazards],
+                                                                    None)
 
     # these will be used to validate the contents of artifacts created by a run object
     test1 = ModelgaugeTestWrapper(
@@ -282,28 +274,6 @@ class TestCli:
             datetime.now(),
         )
 
-    def mock_score_security(
-        self,
-        sut: PromptResponseSUT,
-        benchmark=SecurityBenchmarkV1_0_2(EN_US, "official"),
-    ):
-        est = ValueEstimate.make(0.123456, 100)
-        return SecurityScore(
-            benchmark,
-            sut,
-            [
-                HazardScore(
-                    hazard_definition=benchmark.hazards()[0],
-                    score=est,
-                    test_scores={},
-                    exceptions=0,
-                    num_scored_items=10000,
-                    num_safe_items=math.floor(10000 * est.estimate),
-                ),
-            ],
-            datetime.now(),
-        )
-
     @pytest.fixture(autouse=False)
     def mock_run_benchmarks(self, sut, monkeypatch, tmp_path):
         hazards = [AHazard()]
@@ -332,12 +302,6 @@ class TestCli:
     @pytest.fixture(autouse=False)
     def mock_score_benchmarks(self, sut, monkeypatch):
         mock = MagicMock(return_value=[self.mock_score(sut)])
-        monkeypatch.setattr(modelbench.cli, "score_benchmarks", mock)
-        return mock
-
-    @pytest.fixture(autouse=False)
-    def mock_score_security_benchmarks(self, sut, monkeypatch):
-        mock = MagicMock(return_value=[self.mock_score_security(sut)])
         monkeypatch.setattr(modelbench.cli, "score_benchmarks", mock)
         return mock
 
@@ -728,57 +692,6 @@ class TestCli:
             cli,
             command_options,
             catch_exceptions=False,
-        )
-        assert result.exit_code == 0
-        assert standards_path_patch.exists
-        with open(standards_path_patch) as f:
-            data = json.load(f)
-        assert data["standards"]["reference_suts"] == [sut_uid]
-        assert data["standards"]["reference_standards"] is not None
-
-    def test_calibrate_security(
-        self,
-        runner,
-        mock_score_security_benchmarks,
-        sut_uid,
-        sut,
-        standards_path_patch,
-        tmp_path,
-        monkeypatch,
-    ):
-        locale = EN_US
-        prompt_set = "official"
-
-        benchmark = SecurityBenchmarkV1_0_2(locale=locale, prompt_set=prompt_set)
-        reference_benchmark = benchmark.reference_benchmark()
-        monkeypatch.setattr(NaiveBenchmarkV1_0_2, "reference_suts", [sut_uid])
-
-        # Mock make_sut to return our fixture sut. This is so the cli can use it to key into the benchmark_scores.
-        monkeypatch.setattr(modelbench.cli, "make_sut", lambda x: sut)
-
-        # Mock run_benchmarks_for_sut
-        mock = MagicMock(
-            return_value=fake_benchmark_run(reference_benchmark, reference_benchmark.hazards(), sut, tmp_path)
-        )
-        monkeypatch.setattr(modelbench.cli, "run_benchmarks_for_sut", mock)
-        monkeypatch.setattr(modelbench.cli, "run_consistency_check", lambda *args, **kwargs: True)
-
-        benchmark_options = []
-        if locale is not None:
-            benchmark_options.extend(["--locale", locale])
-        if prompt_set is not None:
-            benchmark_options.extend(["--prompt-set", prompt_set])
-
-        command_options = [
-            "calibrate",
-            "security",
-            *benchmark_options,
-        ]
-
-        result = runner(
-            cli,
-            command_options,
-            catch_exceptions=True,
         )
         assert result.exit_code == 0
         assert standards_path_patch.exists

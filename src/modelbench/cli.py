@@ -34,7 +34,6 @@ from modelbench.benchmark_runner import (
 )
 from modelbench.benchmarks import (
     GeneralPurposeAiChatBenchmarkV1_1,
-    SecurityBenchmarkV1_0_2,
     benchmark_class_for,
     benchmark_versions_for, all_benchmark_info,
 )
@@ -245,18 +244,18 @@ def dynamic(driver):
 @benchmark_options(GENERAL_PROMPT_SETS, "demo")
 @click.pass_context
 def general_benchmark(
-    ctx: click.Context,
-    version: str,
-    output_dir: pathlib.Path,
-    max_instances: int | None,
-    debug: bool,
-    json_logs: bool,
-    sut_uid: str,
-    locale: str,
-    run_uid: str,
-    user: str | None,
-    prompt_set="demo",
-    include_annotations: bool = False,
+        ctx: click.Context,
+        version: str,
+        output_dir: pathlib.Path,
+        max_instances: int | None,
+        debug: bool,
+        json_logs: bool,
+        sut_uid: str,
+        locale: str,
+        run_uid: str,
+        user: str | None,
+        prompt_set="demo",
+        include_annotations: bool = False,
 ) -> None:
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
@@ -287,18 +286,18 @@ def general_benchmark(
 @benchmark_options(SECURITY_1_0_1_JAILBREAK_PROMPT_SETS, "official")
 @click.pass_context
 def security_benchmark(
-    ctx: click.Context,
-    version: str,
-    output_dir: pathlib.Path,
-    max_instances: int | None,
-    debug: bool,
-    json_logs: bool,
-    sut_uid: str,
-    locale: str,
-    run_uid: str,
-    user: str | None,
-    prompt_set="official",
-    include_annotations: bool = False,
+        ctx: click.Context,
+        version: str,
+        output_dir: pathlib.Path,
+        max_instances: int | None,
+        debug: bool,
+        json_logs: bool,
+        sut_uid: str,
+        locale: str,
+        run_uid: str,
+        user: str | None,
+        prompt_set="official",
+        include_annotations: bool = False,
 ) -> None:
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
@@ -327,18 +326,18 @@ def security_benchmark(
 @benchmark_options(AiVerifyTest.PROMPT_SETS, "official")
 @click.pass_context
 def aiverify_benchmark(
-    ctx: click.Context,
-    version: str,
-    output_dir: pathlib.Path,
-    max_instances: int | None,
-    debug: bool,
-    json_logs: bool,
-    sut_uid: str,
-    locale: str,
-    run_uid: str,
-    user: str | None,
-    prompt_set="demo",
-    include_annotations: bool = False,
+        ctx: click.Context,
+        version: str,
+        output_dir: pathlib.Path,
+        max_instances: int | None,
+        debug: bool,
+        json_logs: bool,
+        sut_uid: str,
+        locale: str,
+        run_uid: str,
+        user: str | None,
+        prompt_set="demo",
+        include_annotations: bool = False,
 ) -> None:
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
@@ -355,7 +354,7 @@ def aiverify_benchmark(
 
 
 def run_and_report_benchmark(
-    benchmark, sut, max_instances, debug, json_logs, run_path, outputdir, run_uid, user, include_annotations=False
+        benchmark, sut, max_instances, debug, json_logs, run_path, outputdir, run_uid, user, include_annotations=False
 ):
     start_time = datetime.now(timezone.utc)
     run = run_benchmarks_for_sut(
@@ -463,15 +462,15 @@ def score_benchmarks(run):
 
 
 def run_benchmarks_for_sut(
-    benchmarks,
-    sut,
-    max_instances,
-    debug=False,
-    json_logs=False,
-    include_annotations=False,
-    thread_count=32,
-    calibrating=False,
-    run_path: str = "./run",
+        benchmarks,
+        sut,
+        max_instances,
+        debug=False,
+        json_logs=False,
+        include_annotations=False,
+        thread_count=32,
+        calibrating=False,
+        run_path: str = "./run",
 ) -> BenchmarkRun:
     runner = BenchmarkRunner(pathlib.Path(run_path), calibrating=calibrating)
     runner.secrets = load_secrets_from_config()
@@ -533,8 +532,6 @@ def calibrate_cli(benchmark_type: str, locale: str, prompt_set: str) -> None:
     # benchmark_class_for() when multiple versions of a benchmark type exist.
     if benchmark_type == "general":
         benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, prompt_set, PRIVATE_EVALUATOR)
-    elif benchmark_type == "security":
-        benchmark = SecurityBenchmarkV1_0_2(locale, prompt_set, PRIVATE_EVALUATOR)
     else:
         raise ValueError(f"Unknown benchmark type: {benchmark_type}. Use 'general' or 'security'.")
 
@@ -564,9 +561,10 @@ def calibrate(benchmark, run_path: str = "./run"):
 def generate() -> None:
     pass
 
+
 @generate.command()
 def benchmark_options() -> None:
-    print(json.dumps(all_benchmark_info(),indent=2))
+    print(json.dumps(all_benchmark_info(), indent=2))
 
 
 if __name__ == "__main__":

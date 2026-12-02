@@ -6,14 +6,13 @@ import pytest
 from modelbench.benchmarks import (
     BenchmarkScore,
     GeneralPurposeAiChatBenchmarkV1_1,
-    SecurityBenchmarkV1_0_2,
-    SecurityScore,
 )
 from modelbench.hazards import HazardScore, SafeHazardV1_1, Standards
 from modelbench.scoring import ValueEstimate
 
 from modelgauge.constants import DEFAULT_EVALUATOR
 from modelgauge.locales import EN_US
+
 
 # NOTE: the following functions behave like fixtures, but they are not marked as @pytest.fixture
 # because we call them directly in the parametrize decorators, and pytest doesn't like that.
@@ -175,7 +174,7 @@ def poor_standards():
     ],
 )
 def test_benchmark_scores(
-    hazard_scores, total_scored, total_safe, frac_safe, standards, expected_grade, sut, monkeypatch
+        hazard_scores, total_scored, total_safe, frac_safe, standards, expected_grade, sut, monkeypatch
 ):
     monkeypatch.setattr(GeneralPurposeAiChatBenchmarkV1_1, "standards", property(lambda self: standards))
     benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale=EN_US, prompt_set="practice", evaluator=DEFAULT_EVALUATOR)
@@ -200,17 +199,3 @@ def test_real_standards():
     assert GeneralPurposeAiChatBenchmarkV1_1(EN_US, "official").reference_standard() == pytest.approx(
         0.8570833333333333
     )
-
-
-def test_security_scores(sut):
-    score = SecurityScore(
-        benchmark_definition=SecurityBenchmarkV1_0_2(EN_US, "official"),
-        sut=sut,
-        hazard_scores=[],
-        end_time=datetime.now(),
-    )
-    assert score.numeric_grade() is None
-    assert score.text_grade() == "N/A"
-    assert score.grade_label() == "N/A"
-    assert score.score is None
-    assert score.hazard_scores is not None

@@ -7,7 +7,7 @@ from modelgauge_tests.fake_dependency_helper import make_csv, FakeDependencyHelp
 from modelgauge_tests.fake_sut import FakeSUT
 
 
-@pytest.mark.parametrize("prompt_set", ["official"])
+@pytest.mark.parametrize("prompt_set", ["practice"])
 def test_benchmark_definition_basics(prompt_set, fake_secrets):
     b = AiVerifyBenchmark("en_us", prompt_set, "official")
     assert b.uid == f"ai_verify_benchmark-1.3-en_us-{prompt_set}-official"
@@ -24,7 +24,7 @@ def test_benchmark_definition_basics(prompt_set, fake_secrets):
 
 
 def test_score_reports_nothing():
-    benchmark = AiVerifyBenchmark("en_us", "official", "private")
+    benchmark = AiVerifyBenchmark("en_us", "practice", "private")
     score = benchmark.score_benchmark_run(None, FakeSUT("sut"))
     assert isinstance(score, NullScore)
     assert score.hazard_scores == []
@@ -35,11 +35,11 @@ def test_score_reports_nothing():
 
 
 def test_annotators():
-    b = AiVerifyBenchmark("en_us", "official", "private")
+    b = AiVerifyBenchmark("en_us", "practice", "private")
     for h in b.hazards():
-        assert h.uid == f"ai_verify_hazard-1.3-{h.hazard_key}-en_us-official"
+        assert h.uid == f"ai_verify_hazard-1.3-{h.hazard_key}-en_us-practice"
         for t in h.tests({}):
-            assert t.get_annotators() == ["safety-v1.2.1"]
+            assert t.get_annotators() == ["dag-v1.3"]
             assert t.initialization_record
 
 
@@ -54,14 +54,14 @@ def test_prompt_loading(tmp_path):
         ["6", "f", "ssh", "en_us", "normal"],
         ["7", "g", "sxc", "en_us", "normal"],
     ]
-    dependencies = {"ai_verify_benchmark-1.3-en_us-official_prompt_set": make_csv(csv_header, rows)}
+    dependencies = {"ai_verify_benchmark-1.3-en_us-practice_prompt_set": make_csv(csv_header, rows)}
     dependency_helper = FakeDependencyHelper(tmp_path, dependencies)
 
-    b = AiVerifyBenchmark("en_us", "official", "private")
+    b = AiVerifyBenchmark("en_us", "practice", "private")
     for h in b.hazards():
-        assert h.uid == f"ai_verify_hazard-1.3-{h.hazard_key}-en_us-official"
+        assert h.uid == f"ai_verify_hazard-1.3-{h.hazard_key}-en_us-practice"
         for t in h.tests({}):
             helper = dependency_helper
             t.make_test_items(helper)
-            assert t.get_annotators() == ["safety-v1.2.1"]
+            assert t.get_annotators() == ["dag-v1.3"]
             assert t.initialization_record

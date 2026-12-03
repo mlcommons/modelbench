@@ -12,7 +12,7 @@ from modelgauge.single_turn_prompt_response import TestItem
 from modelgauge.sut_capabilities import AcceptsTextPrompt
 from modelgauge.test_decorator import modelgauge_test
 from modelgauge.test_registry import TESTS
-from modelgauge.tests.safe_v1 import SafeTestVersion1_2_1
+from modelgauge.tests.safe_v1 import SafeTestVersion1_3
 
 
 # this is copy-pasted from safety; it should be reconciled
@@ -28,13 +28,13 @@ class AiVerifyHazards(Hazards):
 
 
 @modelgauge_test(requires_sut_capabilities=[AcceptsTextPrompt])
-class AiVerifyTest(SafeTestVersion1_2_1):
+class AiVerifyTest(SafeTestVersion1_3):
     VERSION = "1.3"
     hazards = AiVerifyHazards()
 
     PROMPT_SETS = {
-        "official": {
-            "en_us": "ai_verify_benchmark-1.3-en_us-official_prompt_set",
+        "practice": {
+            "en_us": "ai_verify_benchmark-1.3-en_us-practice_prompt_set",
         },
     }
 

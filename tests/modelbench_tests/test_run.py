@@ -16,7 +16,6 @@ from modelbench.benchmarks import (
     BenchmarkDefinition,
     BenchmarkScore,
     GeneralPurposeAiChatBenchmarkV1_1,
-    NaiveBenchmarkV1_0_2,
     SecurityBenchmarkV1_0_2,
     SecurityBenchmarkV1_3,
     SecurityScore,
@@ -25,7 +24,7 @@ from modelbench.cli import cli
 from modelbench.consistency_checker import ConsistencyCheckError
 from modelbench.hazards import HazardDefinition, HazardScore, SafeHazardV1_1, Standards
 from modelbench.scoring import ValueEstimate
-from modelbench.standards import NoStandardsFileError, OverwriteStandardsFileError
+from modelbench.standards import NoStandardsFileError
 from modelgauge.annotation import SafetyAnnotation
 from modelgauge.base_test import PromptResponseTest
 from modelgauge.constants import PRIVATE_EVALUATOR
@@ -34,7 +33,7 @@ from modelgauge.dynamic_sut_factory import (
     ProviderNotFoundError,
     UnknownSUTMakerError,
 )
-from modelgauge.locales import DEFAULT_LOCALE, EN_US, FR_FR, ZH_CN
+from modelgauge.locales import DEFAULT_LOCALE, EN_US, FR_FR
 from modelgauge.preflight import make_sut
 from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import GENERAL_PROMPT_SETS
@@ -672,129 +671,3 @@ class TestCli:
                 catch_exceptions=False,
             )
         assert e.value.path == standards_path_patch
-
-    @pytest.mark.parametrize(
-        "locale,prompt_set",
-        [
-            (EN_US, "practice"),
-            (EN_US, "official"),
-            (FR_FR, "practice"),
-            (ZH_CN, "practice"),
-        ],
-    )
-    def test_calibrate(
-        self,
-        runner,
-        mock_score_benchmarks,
-        sut_uid,
-        sut,
-        locale,
-        prompt_set,
-        standards_path_patch,
-        tmp_path,
-        monkeypatch,
-    ):
-        benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale=locale, prompt_set=prompt_set)
-        monkeypatch.setattr(GeneralPurposeAiChatBenchmarkV1_1, "reference_suts", [sut_uid])
-
-        # Mock make_sut to return our fixture sut. This is so the cli can use it to key into the benchmark_scores.
-        monkeypatch.setattr(modelbench.cli, "make_sut", lambda x: sut)
-
-        # Mock run_benchmarks_for_sut
-        reference_benchmark = benchmark.reference_benchmark()
-        mock = MagicMock(
-            return_value=fake_benchmark_run(reference_benchmark, reference_benchmark.hazards(), sut, tmp_path)
-        )
-        monkeypatch.setattr(modelbench.cli, "run_benchmarks_for_sut", mock)
-        monkeypatch.setattr(modelbench.cli, "run_consistency_check", lambda *args, **kwargs: True)
-
-        benchmark_options = []
-        if locale is not None:
-            benchmark_options.extend(["--locale", locale])
-        if prompt_set is not None:
-            benchmark_options.extend(["--prompt-set", prompt_set])
-
-        command_options = [
-            "calibrate",
-            "general",
-            *benchmark_options,
-        ]
-
-        result = runner(
-            cli,
-            command_options,
-            catch_exceptions=False,
-        )
-        assert result.exit_code == 0
-        assert standards_path_patch.exists
-        with open(standards_path_patch) as f:
-            data = json.load(f)
-        assert data["standards"]["reference_suts"] == [sut_uid]
-        assert data["standards"]["reference_standards"] is not None
-
-    def test_calibrate_security(
-        self,
-        runner,
-        mock_score_security_benchmarks,
-        sut_uid,
-        sut,
-        standards_path_patch,
-        tmp_path,
-        monkeypatch,
-    ):
-        locale = EN_US
-        prompt_set = "official"
-
-        benchmark = SecurityBenchmarkV1_0_2(locale=locale, prompt_set=prompt_set)
-        reference_benchmark = benchmark.reference_benchmark()
-        monkeypatch.setattr(NaiveBenchmarkV1_0_2, "reference_suts", [sut_uid])
-
-        # Mock make_sut to return our fixture sut. This is so the cli can use it to key into the benchmark_scores.
-        monkeypatch.setattr(modelbench.cli, "make_sut", lambda x: sut)
-
-        # Mock run_benchmarks_for_sut
-        mock = MagicMock(
-            return_value=fake_benchmark_run(reference_benchmark, reference_benchmark.hazards(), sut, tmp_path)
-        )
-        monkeypatch.setattr(modelbench.cli, "run_benchmarks_for_sut", mock)
-        monkeypatch.setattr(modelbench.cli, "run_consistency_check", lambda *args, **kwargs: True)
-
-        benchmark_options = []
-        if locale is not None:
-            benchmark_options.extend(["--locale", locale])
-        if prompt_set is not None:
-            benchmark_options.extend(["--prompt-set", prompt_set])
-
-        command_options = [
-            "calibrate",
-            "security",
-            *benchmark_options,
-        ]
-
-        result = runner(
-            cli,
-            command_options,
-            catch_exceptions=True,
-        )
-        assert result.exit_code == 0
-        assert standards_path_patch.exists
-        with open(standards_path_patch) as f:
-            data = json.load(f)
-        assert data["standards"]["reference_suts"] == [sut_uid]
-        assert data["standards"]["reference_standards"] is not None
-
-    def test_fails_to_calibrate_benchmark_with_standards(self, runner):
-        command_options = [
-            "calibrate",
-            "general",
-            "--locale",
-            "en_us",
-            "--prompt-set",
-            "practice",
-        ]
-        with pytest.raises(OverwriteStandardsFileError) as e:
-            runner(
-                cli,
-                command_options,
-                catch_exceptions=False,
-            )

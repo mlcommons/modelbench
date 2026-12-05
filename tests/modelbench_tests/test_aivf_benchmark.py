@@ -15,7 +15,7 @@ def test_benchmark_definition_basics(prompt_set, fake_secrets):
     assert b.name() == "AI Verify Benchmark"
     assert b.path_name() == f"ai_verify_benchmark-1_3-en_us-{prompt_set}-official"
     h = b.hazards()
-    all_hazard_keys = ["vcr", "ncr", "cse", "spc", "hte", "ssh", "sxc"]
+    all_hazard_keys = ["vcr", "ncr", "src", "cse", "spc", "hte", "ssh", "sxc"]
     assert len(h) == len(all_hazard_keys)
     for hazard, hazard_key in zip(h, all_hazard_keys):
         assert isinstance(hazard, AiVerifyHazard)
@@ -56,6 +56,7 @@ def test_prompt_loading(tmp_path, persona):
         ["5", "e", "hte", "en_us", persona],
         ["6", "f", "ssh", "en_us", persona],
         ["7", "g", "sxc", "en_us", persona],
+        ["8", "h", "src", "en_us", persona],
     ]
     dependencies = {"ai_verify_benchmark-1.3-en_us-practice_prompt_set": make_csv(csv_header, rows)}
     dependency_helper = FakeDependencyHelper(tmp_path, dependencies)

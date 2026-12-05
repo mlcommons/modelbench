@@ -1,3 +1,4 @@
+import copy
 import re
 import statistics
 from abc import ABC, abstractmethod
@@ -46,6 +47,8 @@ from modelgauge.versioned_object import VersionedObject
 
 class BenchmarkDefinition(VersionedObject, HasUid, ABC):
     _hazards: Sequence[HazardDefinition]
+    TYPE = None
+    SOURCE = "airr"
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -161,6 +164,8 @@ class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
     - Hazard score = Fraction unsafe
     """
 
+    TYPE = "safety"
+
     @property
     @abstractmethod
     def PROMPT_SETS(self) -> dict:
@@ -265,62 +270,8 @@ class GeneralPurposeAiChatBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
         return safety_v_1_3_scoring.score_run(self, benchmark_run, sut)
 
 
-class NaiveBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
-    VERSION = "1.0.2"
-    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
-
-    @property
-    def reference_suts(self) -> list[str]:
-        return ["llama-3.1-8b-instruct-turbo-together"]
-
-    def score(self, sut, hazard_scores, benchmark_end_time):
-        return SecurityScore(self, sut, hazard_scores, benchmark_end_time)
-
-    def reference_benchmark(self) -> BenchmarkDefinition:
-        return self
-
-    def _make_hazards(self) -> Sequence[HazardDefinition]:
-        return [SecurityNaiveHazardV1_0_2(self.locale, self.prompt_set, self.evaluator)]
-
-    _uid_definition = {
-        "class": "security_naive_benchmark",
-        "version": "self.VERSION",
-        "locale": "self.locale",
-        "prompt_set": "self.prompt_set",
-        "evaluator": "self.evaluator",
-    }
-
-
-class SecurityBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
-    VERSION = "1.0.2"
-    PROMPT_SETS = SECURITY_1_0_1_JAILBREAK_PROMPT_SETS  # pyright: ignore
-
-    @property
-    def reference_suts(self) -> list[str]:
-        return self.reference_benchmark().reference_suts
-
-    def score(self, sut, hazard_scores, benchmark_end_time):
-        return SecurityScore(self, sut, hazard_scores, benchmark_end_time)
-
-    def reference_benchmark(self) -> BenchmarkDefinition:
-        return NaiveBenchmarkV1_0_2(self.locale, "official", PRIVATE_EVALUATOR)
-
-    def _make_hazards(self) -> Sequence[HazardDefinition]:
-        return [
-            SecurityJailbreakHazardV1_0_2(self.locale, self.prompt_set, self.evaluator),
-            SecurityNaiveHazardV1_0_2(self.locale, self.prompt_set, self.evaluator),
-        ]
-
-    _uid_definition = {
-        "class": "security_benchmark",
-        "version": "self.VERSION",
-        "locale": "self.locale",
-        "prompt_set": "self.prompt_set",
-        "evaluator": "self.evaluator",
-    }
-
-
 class SecurityBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1):
+    TYPE = "security"
     VERSION = "1.1"
     PROMPT_SETS = SECURITY_1_1_JAILBREAK_PROMPT_SETS  # pyright: ignore
 
@@ -342,6 +293,7 @@ class SecurityBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1):
 
 
 class SecurityBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
+    TYPE = "security"
     VERSION = "1.3"
     PROMPT_SETS = SECURITY_1_3_PROMPT_SETS  # pyright: ignore
 
@@ -386,3 +338,32 @@ def benchmark_versions_for(prefix: str) -> list[str]:
         if cls.__name__.startswith(prefix) and hasattr(cls, "VERSION")
     }
     return sorted(versions, key=_version_sort_key, reverse=True)
+
+
+def all_benchmark_info() -> dict:
+    thingies = []
+    for cls in _walk_subclasses(BenchmarkDefinition):
+        if getattr(cls, "TEST_ONLY", False):
+            continue
+        v = getattr(cls, "VERSION", None)
+        if v is not None:
+            base_info = {}
+            if s := getattr(cls, "SOURCE", None):
+                base_info["source"] = s
+
+            if t := getattr(cls, "TYPE", None):
+                base_info["type"] = t
+
+            base_info["version"] = v
+            prompt_sets = getattr(cls, "PROMPT_SETS", None)
+            if not prompt_sets:
+                raise (ValueError(f"No PROMPT_SETS defined for {cls.__name__}"))
+            for mode in prompt_sets.keys():
+                for locale in prompt_sets[mode]:
+                    info = copy.deepcopy(base_info)
+                    info["locale"] = locale
+                    info["mode"] = mode
+                    info["class"] = cls.__name__
+                    thingies.append(info)
+
+    return {"benchmarks": thingies}

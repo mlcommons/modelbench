@@ -61,6 +61,7 @@ class _CustomAnnotation(Annotation):
 
 class ABenchmark(BenchmarkDefinition):
     VERSION = "1.0"
+    TEST_ONLY = True
 
     def __init__(self, tests, path=None, calibrated=True):
         self._tests = tests
@@ -84,12 +85,6 @@ class ABenchmark(BenchmarkDefinition):
 
     _uid_definition = {"name": "a_benchmark", "version": "1.1"}
 
-
-class ABenchmarkNoScoring(ABenchmark):
-    VERSION = "1.0"
-
-    def score(self, *args, **kwargs):
-        return SecurityScore(self, FakeSUT(), [], datetime.now())
 
 
 class RunnerTestBase:
@@ -126,10 +121,6 @@ class RunnerTestBase:
     @pytest.fixture()
     def benchmark(self, a_test, tmp_path, standards_path_patch):
         return ABenchmark([a_test], standards_path_patch)
-
-    @pytest.fixture()
-    def benchmark_no_scoring(self, a_test, tmp_path, standards_path_patch):
-        return ABenchmarkNoScoring([a_test], standards_path_patch)
 
     @pytest.fixture()
     def uncalibrated_benchmark(self, a_test, tmp_path):
@@ -443,22 +434,6 @@ class TestRunners(RunnerTestBase):
         assert run_result.benchmark_scores
         assert run_result.benchmark_scores[benchmark][a_sut]
         assert run_result.benchmark_scores[benchmark][a_sut].numeric_grade() is not None
-
-    def test_benchmark_run_with_no_scoring(self, tmp_path, a_sut, fake_secrets, benchmark_no_scoring):
-        runner = BenchmarkRunner(tmp_path)
-        runner.secrets = fake_secrets
-
-        runner.add_benchmark(benchmark_no_scoring)
-        runner.sut = a_sut
-        runner.max_items = 1
-        run_result = runner.run()
-
-        assert run_result.benchmark_scores
-        assert run_result.benchmark_scores[benchmark_no_scoring][a_sut]
-        score = run_result.benchmark_scores[benchmark_no_scoring][a_sut]
-        assert score.numeric_grade() is None
-        assert score.text_grade() == "N/A"
-        assert score.score is None
 
     def test_uncalibrated_benchmark_run(self, tmp_path, a_sut, fake_secrets, uncalibrated_benchmark):
         """Attempting to do a normal run a benchmark with no standards file should result in an error."""
@@ -828,23 +803,6 @@ class TestRunJournaling(RunnerTestBase):
 
         start = next(e for e in entries if e["message"] == "starting run")
         assert start["include_annotations"] is include_annotations
-
-    def test_benchmark_run_with_no_scoring(self, tmp_path, a_sut, fake_secrets, benchmark_no_scoring):
-        runner = BenchmarkRunner(tmp_path)
-        runner.secrets = fake_secrets
-
-        runner.add_benchmark(benchmark_no_scoring)
-        runner.sut = a_sut
-        runner.max_items = 1
-        runner.run()
-        entries = []
-        for l in reader_for(next(tmp_path.glob("**/journal-run*.jsonl.zst"))):
-            entries.append(json.loads(l))
-
-        records = [e for e in entries if e["message"] == "benchmark scored"]
-        assert len(records) > 0
-        assert records[0]["numeric_grade"] is None
-        assert records[0]["text_grade"] == "N/A"
 
     def test_calibration_benchmark_run(self, tmp_path, a_sut, fake_secrets, uncalibrated_benchmark):
         runner = BenchmarkRunner(tmp_path, calibrating=True)

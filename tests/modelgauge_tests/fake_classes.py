@@ -126,6 +126,8 @@ class DummyHazard2(DummyHazard):
 
 class DummyBenchmark(BenchmarkDefinition):
     VERSION = "1.0"
+    TEST_ONLY = True
+
 
     def __init__(self, hazards, uid):
         self._hazards = hazards

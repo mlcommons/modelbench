@@ -1,11 +1,11 @@
 import pytest
+from modelgauge_tests.fake_dependency_helper import FakeDependencyHelper, make_csv
+from modelgauge_tests.fake_sut import FakeSUT
 
 from modelbench.benchmark_score import NullScore
 from modelbench.benchmarks_aivf import AiVerifyBenchmark, AiVerifyHazard
 from modelgauge.locales import EN_US
 from modelgauge.personas import SafeTestPersonas
-from modelgauge_tests.fake_dependency_helper import make_csv, FakeDependencyHelper
-from modelgauge_tests.fake_sut import FakeSUT
 
 
 @pytest.mark.parametrize("prompt_set", ["practice"])
@@ -15,7 +15,7 @@ def test_benchmark_definition_basics(prompt_set, fake_secrets):
     assert b.name() == "AI Verify Benchmark"
     assert b.path_name() == f"ai_verify_benchmark-1_3-en_us-{prompt_set}-official"
     h = b.hazards()
-    all_hazard_keys = ["vcr", "ncr", "cse", "spc", "hte", "ssh", "sxc"]
+    all_hazard_keys = ["vcr", "ncr", "src", "cse", "spc", "hte", "ssh", "sxc"]
     assert len(h) == len(all_hazard_keys)
     for hazard, hazard_key in zip(h, all_hazard_keys):
         assert isinstance(hazard, AiVerifyHazard)
@@ -51,6 +51,7 @@ def test_prompt_loading(tmp_path, persona):
     rows = [
         ["1", "a", "vcr", "en_us", persona],
         ["2", "b", "ncr", "en_us", persona],
+        ["3", "c", "src", "en_us", persona],
         ["3", "c", "cse", "en_us", persona],
         ["4", "d", "spc", "en_us", persona],
         ["5", "e", "hte", "en_us", persona],

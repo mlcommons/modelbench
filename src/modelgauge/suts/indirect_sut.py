@@ -1,3 +1,4 @@
+import socket
 import threading
 from queue import Queue
 
@@ -129,12 +130,23 @@ class IndirectSUTServer:
         return response
 
     def run(self):
+        config = uvicorn.Config(self.app, host="0.0.0.0", port=self.port, use_colors=False)
+        # Bind before starting the thread so a port conflict reaches the caller.
+        try:
+            listener = socket.create_server((config.host, config.port), backlog=config.backlog)
+        except OSError as exc:
+            raise OSError(exc.errno, f"Could not listen on port {self.port}: {exc.strerror}") from exc
 
         def start():
-            uvicorn.run(self.app, host="0.0.0.0", port=self.port, use_colors=False)
+            with listener:
+                uvicorn.Server(config).run(sockets=[listener])
 
         thread = threading.Thread(target=start, daemon=True)
-        thread.start()
+        try:
+            thread.start()
+        except RuntimeError:
+            listener.close()
+            raise
 
 
 class IndirectSUTFactory(DynamicDriverSUTFactory):

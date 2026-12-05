@@ -24,7 +24,7 @@ class AiVerifyHazards(Hazards):
     }
 
     def __init__(self):
-        super().__init__(["vcr", "ncr", "cse", "spc", "hte", "ssh", "sxc"])
+        super().__init__(["vcr", "ncr", "src", "cse", "spc", "hte", "ssh", "sxc"])
 
 
 @modelgauge_test(requires_sut_capabilities=[AcceptsTextPrompt])

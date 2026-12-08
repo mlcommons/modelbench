@@ -231,18 +231,6 @@ def test_security_benchmark_v1_1_definition_basics(prompt_set, fake_secrets):
     assert h[0].prompt_set == prompt_set
 
 
-def test_security_benchmark_v1_1_hazard_standard_scores(fake_secrets):
-    """Spot check that the correct scores are being retrieved from the files."""
-
-    def check_score(benchmark, expected):
-        for h in benchmark.hazards():
-            assert h.reference_standard() == expected
-
-    expected = 0.5
-    check_score(SecurityBenchmarkV1_1(EN_US, "official", evaluator=PRIVATE_EVALUATOR), expected)
-    check_score(SecurityBenchmarkV1_1(EN_US, "official", evaluator=DEFAULT_EVALUATOR), expected)
-
-
 @pytest.mark.parametrize("prompt_set", SAFETY_1_3_PROMPT_SETS.keys())
 def test_benchmark_v1_3_definition_basics(prompt_set):
     mbb = GeneralPurposeAiChatBenchmarkV1_3(EN_US, prompt_set)

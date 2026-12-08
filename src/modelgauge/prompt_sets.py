@@ -117,15 +117,6 @@ def prompt_set_to_filename(prompt_set: str) -> str:
     return prompt_set.replace("official", "heldback")
 
 
-def validate_token_requirement(prompt_set: str, token=None) -> bool:
-    """This does not validate the token itself, only its presence."""
-    if prompt_set == "demo":
-        return True
-    if token:
-        return True
-    raise ValueError(f"Prompt set {prompt_set} requires a token from MLCommons.")
-
-
 def prompt_set_dependencies(
     prompt_sets: dict, prompt_set: str, locale: str, secrets: RawSecrets | None, compressed: bool = False
 ) -> dict[str, WebData]:

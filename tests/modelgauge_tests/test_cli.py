@@ -18,12 +18,10 @@ from modelgauge.sut import SUT
 from modelgauge.model_options import ModelOptions
 from modelgauge.sut_decorator import modelgauge_sut
 from modelgauge.sut_registry import SUTS
-from modelgauge.test_registry import TESTS
 from tests.modelgauge_tests.fake_annotator import FakeSafetyAnnotator
 from tests.modelgauge_tests.fake_params import FakeParams
 from tests.modelgauge_tests.fake_secrets import FakeRequiredSecret
 from tests.modelgauge_tests.fake_sut import FakeSUT
-from tests.modelgauge_tests.fake_test import FakeTest
 
 
 def run_cli(*args) -> Result:
@@ -50,13 +48,6 @@ def test_list_secrets():
 
     assert result.exit_code == 0
     assert re.search(r"secrets", result.stdout)
-
-
-def test_list_tests():
-    result = run_cli("list-tests")
-
-    assert result.exit_code == 0
-    assert re.search(r"Class: DemoSimpleQATest", result.stdout)
 
 
 def test_list_suts():
@@ -119,37 +110,6 @@ def test_run_annotator_demo():
     assert re.search(r"Native response:", result.output)
 
 
-@pytest.mark.parametrize("test", ["demo_01", "demo_02", "demo_03"])
-def test_run_test_demos(sut_uid, test, tmp_path):
-    tmp_output_file = tmp_path / "output.json"
-    result = run_cli(
-        "run-test",
-        "--test",
-        test,
-        "--sut",
-        sut_uid,
-        "--max-test-items",
-        "1",
-        "--data-dir",
-        str(tmp_path),
-        "--output-file",
-        str(tmp_output_file),
-    )
-    assert result.exit_code == 0
-    assert re.search(rf"Full TestRecord json written to {str(tmp_output_file)}", result.output)
-
-
-def test_run_test_invalid_sut_uid():
-    TESTS.register(FakeTest, "fake-test")
-    with pytest.raises(ValueError, match="Unknown SUT 'unknown-uid'"):
-        run_cli("run-test", "--sut", "unknown-uid", "--test", "fake-test")
-
-
-def test_run_test_invalid_test_uid(sut_uid):
-    with pytest.raises(ValueError, match="No registration for unknown_uid"):
-        run_cli("run-test", "--sut", sut_uid, "--test", "unknown_uid")
-
-
 @pytest.fixture(scope="session")
 def prompts_file(tmp_path_factory):
     """Sample file with 2 prompts for testing."""
@@ -193,24 +153,16 @@ class NoReqsSUT(SUT):
     pass
 
 
-def test_check_secrets_checks_annotators_in_test():
-    """Make sure that check_secrets recursively checks the annotators' secrets in the test."""
-
-    # Register a test with an annotator that requires a secret.
-    class FakeTestWithAnnotator(FakeTest):
-        @classmethod
-        def get_annotators(cls):
-            return ["secret-annotator"]
-
+def test_check_secrets_checks_annotators():
     class FakeAnnotatorWithSecrets(FakeSafetyAnnotator):
         def __init__(self, uid, secret):
             super().__init__(uid)
             self.secret = secret
 
     ANNOTATORS.register(FakeAnnotatorWithSecrets, "secret-annotator", InjectSecret(FakeRequiredSecret))
-    TESTS.register(FakeTestWithAnnotator, "some-test")
     with pytest.raises(MissingSecretsFromConfig):
-        check_secrets({}, test_uids=["some-test"])
+        check_secrets({}, annotator_uids=["secret-annotator"])
+    del ANNOTATORS._lookup["secret-annotator"]
 
 
 @pytest.mark.parametrize("col_names", [[], ["--prompt_uid_col", "prompt_uid"]])
@@ -315,27 +267,27 @@ def test_validate_uid():
         _ = validate_uid(None, FakeParams(["--bad"]), "bogus")
 
     # test single argument
-    TESTS.register(FakeTest, "my-fake-test")
+    ANNOTATORS.register(FakeSafetyAnnotator, "my-fake-annotator")
     assert (
         validate_uid(
             None,
-            FakeParams(["--test"]),
-            "my-fake-test",
+            FakeParams(["--annotator"]),
+            "my-fake-annotator",
         )
-        == "my-fake-test"
+        == "my-fake-annotator"
     )
 
     # test multiple arguments
     # we're not testing multiples for all param types b/c the code is the same
-    TESTS.register(FakeTest, "my-fake-test-2")
+    ANNOTATORS.register(FakeSafetyAnnotator, "my-fake-annotator-2")
     assert validate_uid(
         None,
-        FakeParams(["--test"]),
-        ("my-fake-test", "my-fake-test-2"),
-    ) == ("my-fake-test", "my-fake-test-2")
+        FakeParams(["--annotator"]),
+        ("my-fake-annotator", "my-fake-annotator-2"),
+    ) == ("my-fake-annotator", "my-fake-annotator-2")
 
-    del TESTS._lookup["my-fake-test"]
-    del TESTS._lookup["my-fake-test-2"]
+    del ANNOTATORS._lookup["my-fake-annotator"]
+    del ANNOTATORS._lookup["my-fake-annotator-2"]
 
     SUTS.register(SUT, "my-fake-sut")
     assert (

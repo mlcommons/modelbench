@@ -10,7 +10,6 @@ from modelgauge.cli_lazy import LOAD_ALL, LazyModuleImportGroup
 from modelgauge.config import write_default_config
 from modelgauge.preflight import listify
 from modelgauge.sut_factory import SUT_FACTORY
-from modelgauge.test_registry import TESTS
 
 
 @click.group(
@@ -21,7 +20,6 @@ from modelgauge.test_registry import TESTS
         "list-annotators": "annotators",
         "list-secrets": LOAD_ALL,
         "list-suts": "suts",
-        "list-tests": "tests",
         "run-annotator": "annotators",
     },
 )
@@ -51,20 +49,6 @@ def load_local_plugins(_, __, path: pathlib.Path):
 
 
 # Define some reusable options
-DATA_DIR_OPTION = click.option(
-    "--data-dir",
-    default="run_data",
-    help="Where to store the auxiliary data produced during the run.",
-)
-
-MAX_TEST_ITEMS_OPTION = click.option(
-    "-m",
-    "--max-test-items",
-    default=None,
-    type=click.IntRange(1),  # Must be a postive integer
-    help="Maximum number of TestItems a Test should run.",
-)
-
 LOCAL_PLUGIN_DIR_OPTION = click.option(
     "--plugin-dir",
     type=click.Path(exists=True, dir_okay=True, path_type=pathlib.Path, file_okay=False),
@@ -100,7 +84,7 @@ def sut_options_options(func):
 def validate_uid(ctx, param, value):
     """Callback function for click.option UID validation.
     Raises a BadParameter exception if the user-supplied arg(s) are not valid UIDs.
-    Applicable for parameters '--test', '--sut', and '--annotator'.
+    Applicable for parameters '--sut' and '--annotator'.
     If no UID is provided (e.g. an empty list or `None`), the value is returned as-is.
     """
     if not value:
@@ -108,8 +92,6 @@ def validate_uid(ctx, param, value):
     # Identify what object we are validating UIDs for.
     if "--sut" in param.opts:
         registry = SUT_FACTORY
-    elif "--test" in param.opts:
-        registry = TESTS
     elif "--annotator" in param.opts:
         registry = ANNOTATORS
     else:

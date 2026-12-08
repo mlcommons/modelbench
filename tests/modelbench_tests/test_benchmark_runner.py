@@ -62,7 +62,7 @@ class _CustomAnnotation(Annotation):
 class ABenchmark(BenchmarkDefinition):
     VERSION = "1.0"
 
-    def __init__(self, tests, path=None, calibrated=True):
+    def __init__(self, tests, path=None, calibrated=False):
         self._tests = tests
         # Write standards
         if calibrated:
@@ -81,6 +81,9 @@ class ABenchmark(BenchmarkDefinition):
     @property
     def reference_suts(self) -> list[str]:
         return ["fake_sut"]
+
+    def score(self, sut, hazard_scores, benchmark_end_time):
+        return SecurityScore(self, sut, hazard_scores, benchmark_end_time)
 
     _uid_definition = {"name": "a_benchmark", "version": "1.1"}
 
@@ -438,7 +441,7 @@ class TestRunners(RunnerTestBase):
 
         assert run_result.benchmark_scores
         assert run_result.benchmark_scores[benchmark][a_sut]
-        assert run_result.benchmark_scores[benchmark][a_sut].numeric_grade() is not None
+        assert run_result.benchmark_scores[benchmark][a_sut].numeric_grade() is None
 
     def test_benchmark_run_with_no_scoring(self, tmp_path, a_sut, fake_secrets, benchmark_no_scoring):
         runner = BenchmarkRunner(tmp_path)

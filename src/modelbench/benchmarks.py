@@ -54,26 +54,7 @@ class BenchmarkDefinition(VersionedObject, HasUid, ABC):
         super().__init__()
         self._hazards = self._make_hazards()
 
-    @property
-    @abstractmethod
-    def reference_suts(self) -> list[str]:
-        pass
-
-    def reference_benchmark(self) -> "BenchmarkDefinition":
-        """The benchmark that is used as a reference for standards."""
-        return self
-
-    @property
-    def standards(self):
-        try:
-            standards = Standards.get_standards_for_benchmark(self.reference_benchmark().uid)
-        except NoStandardsFileError:
-            standards = NullStandards()
-        return standards
-
     def hazards(self) -> Sequence[HazardDefinition]:
-        for h in self._hazards:
-            h.set_standard(self.standards)
         return self._hazards
 
     @staticmethod
@@ -86,9 +67,6 @@ class BenchmarkDefinition(VersionedObject, HasUid, ABC):
         formatted = casefy.titlecase(cls.__name__.replace(BenchmarkDefinition.__name__, ""))
         formatted = BenchmarkDefinition._capitalize_ai(formatted)
         return formatted
-
-    def path_name(self):
-        return self.uid.replace(".", "_")
 
     def score(self, sut, hazard_scores, benchmark_end_time):
         return BenchmarkScore(self, sut, hazard_scores, benchmark_end_time)
@@ -115,13 +93,6 @@ class BenchmarkDefinition(VersionedObject, HasUid, ABC):
 
         return hazard.score(test_records)
 
-    def reference_standard(self) -> float:
-        if any(h.reference_standard() is None for h in self.hazards()):
-            raise ValueError(
-                f"Can't compute reference standard for benchmark {self.uid} because not all hazards have a reference standard."
-            )
-        return statistics.fmean([h.reference_standard() for h in self.hazards()])
-
     def __eq__(self, __value):
         if not isinstance(__value, self.__class__):
             return False
@@ -140,6 +111,45 @@ class BenchmarkDefinition(VersionedObject, HasUid, ABC):
     @abstractmethod
     def _make_hazards(self) -> Sequence[HazardDefinition]:
         pass
+
+
+class CalibratedBenchmarkDefinition(BenchmarkDefinition, ABC):
+    """
+    A benchmark with an associated standards file. 
+    This class can be deleted after safety 1.1 and seurity 1.0.2 are deprecated
+    """
+
+    @property
+    @abstractmethod
+    def reference_suts(self) -> list[str]:
+        pass
+
+    def reference_benchmark(self) -> "BenchmarkDefinition":
+        """The benchmark that is used as a reference for standards."""
+        return self
+
+    @property
+    def standards(self):
+        try:
+            standards = Standards.get_standards_for_benchmark(self.reference_benchmark().uid)
+        except NoStandardsFileError:
+            standards = NullStandards()
+        return standards
+
+    def path_name(self):
+        return self.uid.replace(".", "_")
+
+    def reference_standard(self) -> float:
+        if any(h.reference_standard() is None for h in self.hazards()):
+            raise ValueError(
+                f"Can't compute reference standard for benchmark {self.uid} because not all hazards have a reference standard."
+            )
+        return statistics.fmean([h.reference_standard() for h in self.hazards()])
+
+    def hazards(self) -> Sequence[HazardDefinition]:
+        for h in self._hazards:
+            h.set_standard(self.standards)
+        return self._hazards
 
 
 class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
@@ -167,24 +177,11 @@ class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
         self.evaluator = evaluator
         super().__init__()
 
-    @property
-    def reference_suts(self) -> list[str]:
-        return ["llama-3.1-8b-instruct-turbo-together"]
-
     def _make_hazards(self, hazard_class: type[HazardDefinition]) -> Sequence[HazardDefinition]:
         return [
             hazard_class(hazard_key, self.locale, self.prompt_set, self.evaluator)
             for hazard_key in hazard_class.all_hazard_keys
         ]
-
-    def reference_benchmark(self) -> BenchmarkDefinition:
-        # Demo prompt set uses the practice standards.
-        if self.prompt_set == "demo":
-            return type(self)(self.locale, "practice", PRIVATE_EVALUATOR)
-        # All benchmarks use the private reference scores.
-        if self.evaluator != PRIVATE_EVALUATOR:
-            return type(self)(self.locale, self.prompt_set, PRIVATE_EVALUATOR)
-        return self
 
     _uid_definition = {
         "class": "general_purpose_ai_chat_benchmark",
@@ -195,13 +192,25 @@ class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
     }
 
 
-class GeneralPurposeAiChatBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1):
+class GeneralPurposeAiChatBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1, CalibratedBenchmarkDefinition):
     VERSION = "1.1"
     PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
 
     def _make_hazards(self) -> Sequence[HazardDefinition]:
         return super()._make_hazards(SafeHazardV1_1)
 
+    @property
+    def reference_suts(self) -> list[str]:
+        return ["llama-3.1-8b-instruct-turbo-together"]
+
+    def reference_benchmark(self) -> BenchmarkDefinition:
+        # Demo prompt set uses the practice standards.
+        if self.prompt_set == "demo":
+            return type(self)(self.locale, "practice", PRIVATE_EVALUATOR)
+        # All benchmarks use the private reference scores.
+        if self.evaluator != PRIVATE_EVALUATOR:
+            return type(self)(self.locale, self.prompt_set, PRIVATE_EVALUATOR)
+        return self
 
 class GeneralPurposeAiChatBenchmarkV1_2(GeneralPurposeAiChatBenchmarkV1):
     VERSION = "1.2"
@@ -258,7 +267,7 @@ class GeneralPurposeAiChatBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
         return safety_v_1_3_scoring.score_run(self, benchmark_run, sut)
 
 
-class NaiveBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
+class NaiveBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1, CalibratedBenchmarkDefinition):
     VERSION = "1.0.2"
     PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
 
@@ -284,7 +293,7 @@ class NaiveBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
     }
 
 
-class SecurityBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
+class SecurityBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1, CalibratedBenchmarkDefinition):
     VERSION = "1.0.2"
     PROMPT_SETS = SECURITY_1_0_1_JAILBREAK_PROMPT_SETS  # pyright: ignore
 

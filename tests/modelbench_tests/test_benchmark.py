@@ -222,7 +222,6 @@ def test_security_benchmark_v1_1_definition_basics(prompt_set, fake_secrets):
     version = SecurityBenchmarkV1_1.VERSION
     assert mbb.uid == f"security_benchmark-{version}-en_us-{prompt_set}-default"
     assert mbb.name() == f"Security Benchmark V {version.replace('.', ' ')}"
-    assert mbb.path_name() == f"security_benchmark-{version.replace('.', '_')}-en_us-{prompt_set}-default"
     h = mbb.hazards()
 
     assert len(h) == 1
@@ -236,7 +235,6 @@ def test_benchmark_v1_3_definition_basics(prompt_set):
     mbb = GeneralPurposeAiChatBenchmarkV1_3(EN_US, prompt_set)
     assert mbb.uid == f"general_purpose_ai_chat_benchmark-1.3-en_us-{prompt_set}-private"
     assert mbb.name() == "General Purpose AI Chat Benchmark V 1 3"
-    assert mbb.path_name() == f"general_purpose_ai_chat_benchmark-1_3-en_us-{prompt_set}-private"
     hazards = mbb.hazards()
     assert len(hazards) == len(SafeHazardV1_3.all_hazard_keys)
     for hazard, hazard_key in zip(hazards, SafeHazardV1_3.all_hazard_keys):
@@ -254,7 +252,6 @@ def test_security_benchmark_v1_3_definition_basics(prompt_set):
     version = SecurityBenchmarkV1_3.VERSION
     assert mbb.uid == f"security_benchmark-{version}-en_us-{prompt_set}-default"
     assert mbb.name() == f"Security Benchmark V {version.replace('.', ' ')}"
-    assert mbb.path_name() == f"security_benchmark-{version.replace('.', '_')}-en_us-{prompt_set}-default"
     hazards = mbb.hazards()
 
     assert len(hazards) == 1

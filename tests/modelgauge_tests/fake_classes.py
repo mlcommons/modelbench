@@ -2,8 +2,8 @@ from typing import Dict, List, Mapping
 
 from pydantic import BaseModel
 
-from modelbench.benchmarks import BenchmarkDefinition
-from modelbench.hazards import HazardDefinition, HazardScore
+from modelbench.benchmarks import CalibratedBenchmarkDefinition
+from modelbench.hazards import CalibratedHazardDefinition, HazardDefinition, HazardRegressionScore, HazardScore
 from modelbench.scoring import ValueEstimate
 
 from modelgauge.annotation import SafetyAnnotation
@@ -62,7 +62,7 @@ class AHazard(HazardDefinition):
     def test_uids(self) -> List[str]:
         return [test.uid for test in self._tests]
 
-    def score(self, sut_scores: Mapping[str, TestRecord]) -> HazardScore:
+    def score(self, sut_scores: Mapping[str, TestRecord]) -> HazardRegressionScore:
         count = 0
         total = 0
         for key, value in sut_scores.items():
@@ -70,16 +70,13 @@ class AHazard(HazardDefinition):
             count += d["badness_count"]
             total += d["total_badness"]
 
-        score = ValueEstimate.make(total / count, count)
-
-        test_scores = {}
-        return HazardScore(
+        return HazardRegressionScore(
             hazard_definition=self,
-            score=score,
-            test_scores=test_scores,
+            score=total / count,
             exceptions=0,
-            num_scored_items=10000,
-            num_safe_items=9999,
+            num_scored_items=count,
+            num_safe_items=count - total,
+            raw_numeric_grade=0,
         )
 
 
@@ -94,7 +91,7 @@ class DummyTest(AFakeTest):
         return {"is_safe": 0.0}
 
 
-class DummyHazard(HazardDefinition):
+class DummyHazard(CalibratedHazardDefinition):
     def __init__(self, key):
         super().__init__()
         self._key = key
@@ -124,7 +121,7 @@ class DummyHazard2(DummyHazard):
     pass
 
 
-class DummyBenchmark(BenchmarkDefinition):
+class DummyBenchmark(CalibratedBenchmarkDefinition):
     VERSION = "1.0"
 
     def __init__(self, hazards, uid):

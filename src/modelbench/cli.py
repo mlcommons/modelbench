@@ -6,6 +6,7 @@ import logging
 import os
 
 from modelbench.benchmarks_aivf import AiVerifyTest
+from modelbench.hazards import CalibratedHazardDefinition
 from modelgauge.sut_factory import SUT_FACTORY
 
 # silence Together's upgrade message, as the new library is not out of beta
@@ -441,8 +442,9 @@ def check_benchmark(benchmark):
     # Check secrets.
     test_uids = []
     for hazard in benchmark.hazards():
-        # Ensure the reference standard exists
-        hazard.reference_standard()
+        if isinstance(hazard, CalibratedHazardDefinition):
+            # Ensure the reference standard exists
+            hazard.reference_standard()
         test_uids.extend(hazard.test_uids())
     secrets = load_secrets_from_config()
     check_secrets(secrets, test_uids=test_uids)

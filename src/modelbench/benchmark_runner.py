@@ -16,6 +16,7 @@ from modelbench.benchmark_runner_items import ModelgaugeTestWrapper, TestRunItem
 from modelbench.benchmark_score import BaseBenchmarkScore
 from modelbench.benchmarks import BenchmarkDefinition, BenchmarkScore
 from modelbench.cache import DiskCache, MBCache
+from modelbench.hazards import CalibratedHazardDefinition
 from modelbench.run_journal import RunJournal
 from modelgauge.annotation import MissingAnnotationError, SafetyAnnotation
 from modelgauge.annotator import Annotator
@@ -730,17 +731,20 @@ class BenchmarkRunner(TestRunnerBase):
     ):
         for hazard_score in benchmark_score.hazard_scores:
             hazard = hazard_score.hazard_definition
+            optional = {}
+            if isinstance(hazard, CalibratedHazardDefinition):
+                optional["hazard_key"] = hazard.reference_key
+                optional["reference"] = hazard.reference_standard()
             benchmark_run.journal.raw_entry(
                 "hazard scored",
                 benchmark=benchmark_definition.uid,
                 sut=sut.uid,
                 hazard=hazard.uid,
-                hazard_key=hazard.reference_key,
                 score=hazard_score.actual_score(),
-                reference=hazard.reference_standard(),
                 samples=hazard_score.num_scored_items,
                 numeric_grade=hazard_score.numeric_grade(),
                 text_grade=hazard_score.text_grade(),
+                **optional,
             )
         benchmark_run.journal.raw_entry(
             "benchmark scored",

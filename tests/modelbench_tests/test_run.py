@@ -652,22 +652,3 @@ class TestCli:
         benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
         assert isinstance(benchmark_arg, GeneralPurposeAiChatBenchmarkV1_1)
         assert benchmark_arg.prompt_set == prompt_set
-
-    def test_fails_to_run_uncalibrated_benchmark(self, runner, mock_score_benchmarks, standards_path_patch):
-        command_options = [
-            "benchmark",
-            "general",
-            "-m",
-            "1",
-            "--sut",
-            "fake-sut",
-            "--locale",
-            "fr_FR",
-        ]
-        with pytest.raises(NoStandardsFileError) as e:
-            runner(
-                cli,
-                command_options,
-                catch_exceptions=False,
-            )
-        assert e.value.path == standards_path_patch

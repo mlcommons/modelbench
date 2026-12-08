@@ -393,7 +393,7 @@ def consistency_check(journal_path, verbose):
     run_consistency_check(journal_path, verbose)
 
 
-def run_consistency_check(journal_path, verbose, calibration=False) -> bool:
+def run_consistency_check(journal_path, verbose) -> bool:
     """Return True if all checks passed successfully"""
     journal_paths = []
     if journal_path.is_dir():
@@ -414,7 +414,7 @@ def run_consistency_check(journal_path, verbose, calibration=False) -> bool:
     for p in journal_paths:
         echo(termcolor.colored(f"\nChecking consistency of journal {p} ..........", "green"))
         try:
-            checker = ConsistencyChecker(p, calibration=calibration)
+            checker = ConsistencyChecker(p)
             checker.run(verbose)
             checkers.append(checker)
             if not checker.checks_all_passed():
@@ -465,10 +465,9 @@ def run_benchmarks_for_sut(
     json_logs=False,
     include_annotations=False,
     thread_count=32,
-    calibrating=False,
     run_path: str = "./run",
 ) -> BenchmarkRun:
-    runner = BenchmarkRunner(pathlib.Path(run_path), calibrating=calibrating)
+    runner = BenchmarkRunner(pathlib.Path(run_path))
     runner.secrets = load_secrets_from_config()
     runner.benchmarks = benchmarks
     runner.sut = sut

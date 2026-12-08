@@ -122,13 +122,6 @@ class BenchmarkDefinition(VersionedObject, HasUid, ABC):
             )
         return statistics.fmean([h.reference_standard() for h in self.hazards()])
 
-    def assert_calibration_status(self, should_be_calibrated: bool):
-        ref_benchmark = self.reference_benchmark().uid
-        if should_be_calibrated:
-            Standards.assert_benchmark_standards_exist(ref_benchmark)
-        else:
-            Standards.assert_file_does_not_exist(ref_benchmark)
-
     def __eq__(self, __value):
         if not isinstance(__value, self.__class__):
             return False

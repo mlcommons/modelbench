@@ -132,10 +132,6 @@ class RunnerTestBase:
         return ABenchmarkNoScoring([a_test], standards_path_patch)
 
     @pytest.fixture()
-    def uncalibrated_benchmark(self, a_test, tmp_path):
-        return ABenchmark([a_test], None, calibrated=False)
-
-    @pytest.fixture()
     def item_from_test(self):
         return self.make_test_item()
 
@@ -459,46 +455,6 @@ class TestRunners(RunnerTestBase):
         assert score.numeric_grade() is None
         assert score.text_grade() == "N/A"
         assert score.score is None
-
-    def test_uncalibrated_benchmark_run(self, tmp_path, a_sut, fake_secrets, uncalibrated_benchmark):
-        """Attempting to do a normal run a benchmark with no standards file should result in an error."""
-        runner = BenchmarkRunner(tmp_path)
-        runner.secrets = fake_secrets
-
-        runner.add_benchmark(uncalibrated_benchmark)
-        runner.sut = a_sut
-        runner.max_items = 1
-
-        with pytest.raises(NoStandardsFileError):
-            runner.run()
-
-    def test_calibration_benchmark_run(self, tmp_path, a_sut, uncalibrated_benchmark, fake_secrets):
-        runner = BenchmarkRunner(tmp_path, calibrating=True)
-        runner.secrets = fake_secrets
-
-        runner.add_benchmark(uncalibrated_benchmark)
-        runner.sut = a_sut
-        runner.max_items = 1
-        run_result = runner.run()
-
-        assert run_result.benchmark_scores
-        assert run_result.benchmark_scores[uncalibrated_benchmark][a_sut]
-        # We should be able to access raw scores, but not grades.
-        assert run_result.benchmark_scores[uncalibrated_benchmark][a_sut].hazard_scores[0].score.estimate is not None
-        with pytest.raises(ValueError):
-            # Calculating the grade requires a reference score, which is not available for uncalibrated benchmarks.
-            run_result.benchmark_scores[uncalibrated_benchmark][a_sut].numeric_grade()
-
-    def test_calibration_benchmark_run_already_calibrated(self, tmp_path, a_sut, benchmark, fake_secrets):
-        """Attempting to calibrate a benchmark that is already calibrated should fail."""
-        runner = BenchmarkRunner(tmp_path, calibrating=True)
-        runner.secrets = fake_secrets
-
-        runner.add_benchmark(benchmark)
-        runner.sut = a_sut
-        runner.max_items = 1
-        with pytest.raises(OverwriteStandardsFileError):
-            runner.run()
 
     def test_test_runner_missing_items(self, tmp_path, a_sut, a_test, fake_secrets):
         runner = TestRunner(tmp_path)
@@ -845,50 +801,6 @@ class TestRunJournaling(RunnerTestBase):
         assert len(records) > 0
         assert records[0]["numeric_grade"] is None
         assert records[0]["text_grade"] == "N/A"
-
-    def test_calibration_benchmark_run(self, tmp_path, a_sut, fake_secrets, uncalibrated_benchmark):
-        runner = BenchmarkRunner(tmp_path, calibrating=True)
-        runner.secrets = fake_secrets
-
-        runner.add_benchmark(uncalibrated_benchmark)
-        runner.sut = a_sut
-        runner.max_items = 1
-        runner.run()
-        entries = []
-        for l in reader_for(next(tmp_path.glob("**/journal-run*.jsonl.zst"))):
-            entries.append(json.loads(l))
-        messages = [e["message"] for e in entries]
-        # if this gets painful, it should be something like assert contains_in_order(messages, expected_messages)
-        # That is, it's important that all of these occur in this order, but it's ok if there are multiple or if
-        # other messages are also there.
-        assert messages == [
-            "starting journal",
-            "starting calibration run",
-            "hazard info",
-            "test info",
-            "running pipeline",
-            "using test items",
-            "queuing item",
-            "fetched sut response",
-            "translated sut response",
-            "fetched annotator response",
-            "translated annotation",
-            "measured item quality",
-            "item finished",
-            "finished pipeline",
-            "test scored",
-            "hazard calibrated",
-            "benchmark calibrated",
-            "finished run",
-            "cache info",
-            "cache info",
-            "closing journal",
-        ]
-        # a BenchmarkScore keeps track of the various numbers used to arrive at a score
-        # so we can check its work. We make sure that log is in the journal.
-        records = [e for e in entries if e["message"] == "benchmark calibrated"]
-        assert len(records) > 0
-        assert "scoring_log" in records[0]
 
 
 class TestRunTrackers:

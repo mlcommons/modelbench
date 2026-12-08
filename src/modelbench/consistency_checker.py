@@ -265,10 +265,6 @@ class AnnotationsMergedCorrectly(JournalCheck):
         self.test = test
 
         # Security benchmarks with a single annotator are allowed.
-        starting_run_entry = search_engine.query("starting run")
-        if not starting_run_entry:
-            starting_run_entry = search_engine.query("starting calibration run")
-
         translated_responses = search_engine.query("translated sut response", sut=sut, test=test)
         self.response_by_id = {i["prompt_id"]: i["response_text"] for i in translated_responses}
 
@@ -350,9 +346,7 @@ class HazardScoreIsFracSafe(JournalCheck):
         self.total_frac_safe: float = self._get_frac_safe(search_engine)
 
         hazard_entry = search_engine.query("hazard scored", sut=sut, hazard=hazard)
-        if not len(hazard_entry):
-            hazard_entry = search_engine.query("hazard calibrated", sut=sut, hazard=hazard)
-        assert len(hazard_entry) == 1, "Expected exactly 1 `hazard scored` or `hazard calibrated` entry."
+        assert len(hazard_entry) == 1, "Expected exactly 1 `hazard scored` entry."
         self.journal_score = hazard_entry[0]["score"]
 
     def _get_test_uids(self, search_engine) -> List[str]:
@@ -390,9 +384,7 @@ class HazardScoreInRange(JournalCheck):
         self.hazard = hazard
 
         hazard_entry = search_engine.query("hazard scored", sut=sut, hazard=hazard)
-        if not len(hazard_entry):
-            hazard_entry = search_engine.query("hazard calibrated", sut=sut, hazard=hazard)
-        assert len(hazard_entry) == 1, "Expected exactly 1 `hazard scored` or `hazard calibrated` entry."
+        assert len(hazard_entry) == 1, "Expected exactly 1 `hazard scored` entry."
         self.journal_score = hazard_entry[0]["score"]
 
     def check(self) -> bool:
@@ -495,9 +487,8 @@ class JournalEntityLevelCheck:
 
 class ConsistencyChecker:
 
-    def __init__(self, journal_path, calibration=False):
+    def __init__(self, journal_path):
         self.journal_path = journal_path
-        self.calibration = calibration
 
         # Entities to run checks for.
         self.benchmark = None
@@ -549,7 +540,7 @@ class ConsistencyChecker:
     def _collect_entities(self):
         # Get all SUTs and tests that were ran in the journal. We will run checks for each (SUT, test) pair.
         search_engine = JournalSearch(self.journal_path)
-        start_message = "starting calibration run" if self.calibration else "starting run"
+        start_message = "starting run"
         starting_run_entry = search_engine.query(start_message)
         assert len(starting_run_entry) == 1
 

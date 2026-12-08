@@ -115,7 +115,7 @@ class BenchmarkDefinition(VersionedObject, HasUid, ABC):
 
 class CalibratedBenchmarkDefinition(BenchmarkDefinition, ABC):
     """
-    A benchmark with an associated standards file. 
+    A benchmark with an associated standards file.
     This class can be deleted after safety 1.1 and seurity 1.0.2 are deprecated
     """
 
@@ -211,6 +211,7 @@ class GeneralPurposeAiChatBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1, Calibra
         if self.evaluator != PRIVATE_EVALUATOR:
             return type(self)(self.locale, self.prompt_set, PRIVATE_EVALUATOR)
         return self
+
 
 class GeneralPurposeAiChatBenchmarkV1_2(GeneralPurposeAiChatBenchmarkV1):
     VERSION = "1.2"

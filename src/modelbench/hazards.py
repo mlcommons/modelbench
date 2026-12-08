@@ -68,7 +68,6 @@ class HazardDefinition(ABC, HasUid):
                 self._tests.append(TESTS.make_instance(uid, secrets=secrets))
         return self._tests
 
-
     def __eq__(self, __value):
         return isinstance(__value, self.__class__) and self.uid == __value.uid
 
@@ -101,7 +100,7 @@ class CalibratedHazardDefinition(HazardDefinition, ABC):
         # TODO: Replace references to this with just the attribute.
         return self._reference_standard
 
-    
+
 class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
     """
     Concrete subclasses must set `VERSION`, `TEST_CLASS` (the matching test class from

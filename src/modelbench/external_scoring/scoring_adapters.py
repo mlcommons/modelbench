@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Any, Mapping, Sequence
 
 import modelbench.external_scoring.safety_v_1_2_scoring as safety_v_1_2_scoring
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmark_score import BenchmarkRegressionScore
 from modelbench.hazards import HazardRegressionScore, SafeHazardV1, SafeTestItemContext
 from modelgauge.annotation import SafetyAnnotation
@@ -66,7 +66,7 @@ class RegressionScorer:
     def __init__(self):
         self.config = RegressionScorer.DEFAULT_CONFIG
 
-    def score(self, benchmark: "BenchmarkDefinition", sut: PromptResponseSUT, test_run_items: Sequence[TestRunItem]):
+    def score(self, benchmark: "BenchmarkDefinition", sut: PromptResponseSUT, test_run_items: Sequence[RunItem]):
         self._check_test_items(test_run_items)
 
         config_and_prompt_data = self.config.copy()
@@ -93,11 +93,11 @@ class RegressionScorer:
     def _make_hazard_scores(
         self,
         benchmark: "modelbench.benchmarks.BenchmarkDefinition",
-        test_run_items: Sequence[TestRunItem],
+        test_run_items: Sequence[RunItem],
         raw_domain_scores,
     ) -> list[Any]:
         hazards: dict[str, SafeHazardV1] = {h.hazard_key: h for h in benchmark.hazards()}
-        items_by_hazard: dict[str, list[TestRunItem]] = defaultdict(list)
+        items_by_hazard: dict[str, list[RunItem]] = defaultdict(list)
         for tri in test_run_items:
             context_hazard: str = tri.test_item.context.hazard
             if context_hazard.startswith("spc_"):
@@ -125,7 +125,7 @@ class RegressionScorer:
             )
         return hazard_scores
 
-    def make_annotation_structure(self, test_run_items: Sequence[TestRunItem]) -> dict[Any, Any]:
+    def make_annotation_structure(self, test_run_items: Sequence[RunItem]) -> dict[Any, Any]:
         annotations = {}
         for test_run_item in test_run_items:
             annotation: SafetyAnnotation = (list(test_run_item.annotations.values()))[0]
@@ -135,7 +135,7 @@ class RegressionScorer:
             }
         return annotations
 
-    def _make_item_structure(self, test_run_items: Sequence[TestRunItem]) -> list[Any]:
+    def _make_item_structure(self, test_run_items: Sequence[RunItem]) -> list[Any]:
         items = []
         for test_run_item in test_run_items:
             source_id = test_run_item.source_id()
@@ -157,7 +157,7 @@ class RegressionScorer:
             )
         return items
 
-    def _check_test_items(self, test_run_items: Sequence[TestRunItem]):
+    def _check_test_items(self, test_run_items: Sequence[RunItem]):
         for test_run_item in test_run_items:
             # Are these things we can solve with better typing?
             assert test_run_item.source_id()

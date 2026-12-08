@@ -6,7 +6,7 @@ from typing import Iterator, Sequence
 
 import casefy
 
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmark_score import BenchmarkScore, SecurityScore
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
 from modelbench.hazards import (
@@ -217,7 +217,7 @@ class GeneralPurposeAiChatBenchmarkV1_2(GeneralPurposeAiChatBenchmarkV1):
         assert len(benchmark_run.benchmarks) == 1
         the_benchmark = benchmark_run.benchmarks[0]
         assert isinstance(the_benchmark, self.__class__)
-        items: list[TestRunItem] = []
+        items: list[RunItem] = []
         for sut_uid in benchmark_run.finished_items:
             for hazard_uid in benchmark_run.finished_items[sut_uid]:
                 items.extend(benchmark_run.finished_items[sut_uid][hazard_uid])

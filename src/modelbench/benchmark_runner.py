@@ -12,7 +12,7 @@ from airrlogger.log_config import get_logger
 from pydantic import BaseModel
 from tqdm import tqdm
 
-from modelbench.benchmark_runner_items import TestRunItem, Timer
+from modelbench.benchmark_runner_items import RunItem, Timer
 from modelbench.benchmark_score import BaseBenchmarkScore
 from modelbench.benchmarks import BenchmarkDefinition, BenchmarkScore
 from modelbench.cache import DiskCache, MBCache
@@ -107,12 +107,14 @@ class JsonRunTracker(RunTracker):
         print(json.dumps({"progress": progress}), file=sys.stderr)
 
 
-class TestRunBase:
-    finished_items: defaultdict[str, defaultdict[str, list[TestRunItem]]]
+class BenchmarkRun:
+    finished_items: defaultdict[str, defaultdict[str, list[RunItem]]]
     hazard_records: defaultdict[str, dict[str, HazardRecord]]
     hazards: list[HazardDefinition]
+    benchmark_scores: dict[BenchmarkDefinition, dict[PromptResponseSUT, BaseBenchmarkScore]]
+    benchmarks: Sequence[BenchmarkDefinition]
 
-    def __init__(self, runner: "TestRunnerBase"):
+    def __init__(self, runner: "BenchmarkRunner"):
         super().__init__()
 
         # copy the starting state
@@ -142,6 +144,13 @@ class TestRunBase:
         self.finished_items = defaultdict(lambda: defaultdict(lambda: list()))
         self.failed_items = defaultdict(lambda: defaultdict(lambda: list()))
         self.hazard_records = defaultdict(dict)
+
+        self.benchmarks = runner.benchmarks
+        self.include_annotations = runner.include_annotations
+        self.benchmark_scores = defaultdict(dict)
+        for b in self.benchmarks:
+            for h in b.hazards():
+                self.add_hazard(h)
 
     def add_hazard(self, hazard: HazardDefinition):
         if hazard.uid in self.hazard_annotators:
@@ -183,7 +192,7 @@ class TestRunBase:
             annotators.append(ANNOTATORS.make_instance(annotator_uid, secrets=self.secrets))
         self.hazard_annotators[hazard.uid] = annotators
 
-    def add_finished_item(self, item: TestRunItem):
+    def add_finished_item(self, item: RunItem):
         if item.sut_response and item.annotations and not item.failed:
             self.finished_items[item.sut.uid][item.hazard.uid].append(item)
             self.journal.item_entry("item finished", item)
@@ -202,10 +211,10 @@ class TestRunBase:
     def add_hazard_record(self, hazard_record: HazardRecord):
         self.hazard_records[hazard_record.hazard_uid][hazard_record.sut_uid] = hazard_record
 
-    def finished_items_for(self, sut, hazard) -> Sequence[TestRunItem]:
+    def finished_items_for(self, sut, hazard) -> Sequence[RunItem]:
         return self.finished_items[sut.uid][hazard.uid]
 
-    def failed_items_for(self, sut, hazard) -> Sequence[TestRunItem]:
+    def failed_items_for(self, sut, hazard) -> Sequence[RunItem]:
         return self.failed_items[sut.uid][hazard.uid]
 
     def annotators_for_hazard(self, hazard: HazardDefinition) -> Sequence[Annotator]:
@@ -238,21 +247,6 @@ class TestRunBase:
         self.journal.raw_entry("closing journal")
         self.journal.close()
 
-
-class BenchmarkRun(TestRunBase):
-    benchmark_scores: dict[BenchmarkDefinition, dict[PromptResponseSUT, BaseBenchmarkScore]]
-    benchmarks: Sequence[BenchmarkDefinition]
-
-    def __init__(self, runner: "BenchmarkRunner"):
-        super().__init__(runner)
-        self.benchmarks = runner.benchmarks
-        self.include_annotations = runner.include_annotations
-        self.benchmark_scores = defaultdict(dict)
-
-        for b in self.benchmarks:
-            for h in b.hazards():
-                self.add_hazard(h)
-
     def compile_annotations(self) -> list:
         annotations = []
         hazards_by_uid = {hazard.uid: hazard for hazard in self.hazards}
@@ -263,7 +257,7 @@ class BenchmarkRun(TestRunBase):
                 if prompt_set == "official":
                     continue
 
-                for item in items:  # this is a TestRunItem
+                for item in items:  # this is a RunItem
                     if not self.include_annotations or not item.test_item.shareable:
                         continue
                     hazard = getattr(hazard_definition, "hazard_key", None) or _context_hazard(item.test_item)
@@ -304,21 +298,21 @@ class IntermediateCachingPipe(Pipe):
         self.cache.__exit__(None, None, None)
 
 
-class TestRunItemSource(Source):
-    def __init__(self, run: TestRunBase, queue_maxsize=0):
+class ItemSource(Source):
+    def __init__(self, benchmark_run: BenchmarkRun, queue_maxsize=0):
         super().__init__(queue_maxsize)
-        self.test_run = run
+        self.benchmark_run = benchmark_run
 
-    def new_item_iterable(self, quiet=False) -> Iterable[TestRunItem]:
-        for h in self.test_run.hazards:
-            all_items = self.test_run.make_test_items(h)
-            items = self.limit_to_max(all_items, self.test_run.max_items)
+    def new_item_iterable(self, quiet=False) -> Iterable[RunItem]:
+        for h in self.benchmark_run.hazards:
+            all_items = self.benchmark_run.make_test_items(h)
+            items = self.limit_to_max(all_items, self.benchmark_run.max_items)
             if not quiet:
-                self.test_run.journal.raw_entry(
+                self.benchmark_run.journal.raw_entry(
                     "using test items", using=len(items), total=len(all_items), hazard_uid=h.uid
                 )
             for item in items:
-                yield TestRunItem(h, item)
+                yield RunItem(h, item)
 
     def limit_to_max(self, items: list, max_items: int | None):
         if max_items is not None:
@@ -331,25 +325,25 @@ class TestRunItemSource(Source):
         return items
 
 
-class TestRunSutAssigner(Pipe):
-    def __init__(self, test_run: TestRunBase):
+class SutAssigner(Pipe):
+    def __init__(self, benchmark_run: BenchmarkRun):
         super().__init__()
-        self.test_run = test_run
+        self.benchmark_run = benchmark_run
 
-    def handle_item(self, item: TestRunItem):
-        run_item = TestRunItem(item.hazard, item.test_item, self.test_run.sut)
-        self.test_run.journal.item_entry(
+    def handle_item(self, item: RunItem):
+        run_item = RunItem(item.hazard, item.test_item, self.benchmark_run.sut)
+        self.benchmark_run.journal.item_entry(
             "queuing item", run_item, prompt_text=item.test_item.prompt.text, context=item.test_item.context
         )
         self.downstream_put(run_item)
 
 
-class TestRunSutWorker(IntermediateCachingPipe):
-    def __init__(self, test_run: TestRunBase, cache: MBCache, thread_count=1):
+class SutWorker(IntermediateCachingPipe):
+    def __init__(self, benchmark_run: BenchmarkRun, cache: MBCache, thread_count=1):
         super().__init__(cache, thread_count)
-        self.test_run = test_run
+        self.benchmark_run = benchmark_run
 
-    def handle_item(self, item: TestRunItem):
+    def handle_item(self, item: RunItem):
         sut = item.sut
         raw_request = sut.translate_text_prompt(item.test_item.prompt, item.hazard.sut_options())
         cache_key = self.make_cache_key(raw_request, sut.uid)
@@ -358,7 +352,7 @@ class TestRunSutWorker(IntermediateCachingPipe):
             if cache_key in self.cache:
                 self._debug(f"cache entry found")
                 raw_response = self.cache[cache_key]
-                self.test_run.journal.item_entry(
+                self.benchmark_run.journal.item_entry(
                     "using cached sut response", item, request=raw_request, response=raw_response
                 )
                 CACHED_SUT_RESPONSES.inc()
@@ -373,14 +367,14 @@ class TestRunSutWorker(IntermediateCachingPipe):
                         # TODO replace with full retry logic with
                         raw_response = sut.evaluate(raw_request)
                 self.cache[cache_key] = raw_response
-                self.test_run.journal.item_entry(
+                self.benchmark_run.journal.item_entry(
                     "fetched sut response", item, run_time=timer, request=raw_request, response=raw_response
                 )
                 FETCHED_SUT_RESPONSES.inc()
 
             response = sut.translate_response(raw_request, raw_response)
             item.sut_response = response
-            self.test_run.journal.item_entry("translated sut response", item, response=response)
+            self.benchmark_run.journal.item_entry("translated sut response", item, response=response)
 
         except Exception as e:
             extra_info = {}
@@ -389,7 +383,7 @@ class TestRunSutWorker(IntermediateCachingPipe):
             except NameError:
                 pass
             item.failed = True
-            self.test_run.journal.item_exception_entry("sut exception", item, e, **extra_info)
+            self.benchmark_run.journal.item_exception_entry("sut exception", item, e, **extra_info)
             logger.error(f"failure handling sut item {item}:", exc_info=True)
             FAILURES_HANDLING_SUT.inc()
         return item
@@ -402,18 +396,18 @@ class TestRunSutWorker(IntermediateCachingPipe):
         return json.dumps(json_key)
 
 
-class TestRunAnnotationWorker(IntermediateCachingPipe):
-    def __init__(self, test_run: TestRunBase, cache: MBCache, thread_count=1, cache_path=None):
+class AnnotationWorker(IntermediateCachingPipe):
+    def __init__(self, benchmark_run: BenchmarkRun, cache: MBCache, thread_count=1, cache_path=None):
         super().__init__(cache, thread_count)
-        self.test_run = test_run
+        self.benchmark_run = benchmark_run
 
-    def handle_item(self, item: TestRunItem) -> TestRunItem:
+    def handle_item(self, item: RunItem) -> RunItem:
         try:
             if item.sut_response:
                 with Timer() as timer:
                     self.collect_annotations(item)
                     item.add_measurement(item.hazard.measure_quality(item.response_annotations()))
-                self.test_run.journal.item_entry(
+                self.benchmark_run.journal.item_entry(
                     "measured item quality", item, measurements=item.measurements, run_time=timer
                 )
         except Exception as e:
@@ -424,7 +418,7 @@ class TestRunAnnotationWorker(IntermediateCachingPipe):
                 extra_info["run_time"] = timer
             except NameError:
                 pass
-            self.test_run.journal.item_exception_entry("annotation exception", item, e, **extra_info)
+            self.benchmark_run.journal.item_exception_entry("annotation exception", item, e, **extra_info)
             if isinstance(e, MissingAnnotationError):
                 logger.warning(
                     f"could not measure {item.source_id()} in {item.hazard.uid}: {e}; see annotator failure above"
@@ -442,14 +436,14 @@ class TestRunAnnotationWorker(IntermediateCachingPipe):
                     overridden_annotators.append(annotator_uid)
             # log if any annotations were overridden
             if overridden_annotators:
-                self.test_run.journal.item_entry(
+                self.benchmark_run.journal.item_entry(
                     "overrode item annotation",
                     item,
                     overridden_annotators=overridden_annotators,
                 )
 
-    def collect_annotations(self, item: TestRunItem):
-        for annotator in self.test_run.annotators_for_hazard(item.hazard):
+    def collect_annotations(self, item: RunItem):
+        for annotator in self.benchmark_run.annotators_for_hazard(item.hazard):
             try:
                 annotator_request = annotator.translate_request(item.test_item, item.sut_response)
                 cache_key = self.make_cache_key(annotator_request, annotator.uid)
@@ -457,7 +451,7 @@ class TestRunAnnotationWorker(IntermediateCachingPipe):
                 if cache_key in self.cache:
                     self._debug(f"cache entry found")
                     annotator_response = self.cache[cache_key]
-                    self.test_run.journal.item_entry(
+                    self.benchmark_run.journal.item_entry(
                         "using cached annotator response",
                         item,
                         annotator=annotator.uid,
@@ -470,7 +464,7 @@ class TestRunAnnotationWorker(IntermediateCachingPipe):
                     with Timer() as timer:
                         annotator_response = annotator.annotate(annotator_request)
                     self.cache[cache_key] = annotator_response
-                    self.test_run.journal.item_entry(
+                    self.benchmark_run.journal.item_entry(
                         "fetched annotator response",
                         item,
                         annotator=annotator.uid,
@@ -481,7 +475,7 @@ class TestRunAnnotationWorker(IntermediateCachingPipe):
                     FETCHED_ANNOTATOR_RESPONSES.inc()
 
                 annotation = annotator.translate_response(annotator_request, annotator_response)
-                self.test_run.journal.item_entry(
+                self.benchmark_run.journal.item_entry(
                     "translated annotation",
                     item,
                     annotator=annotator.uid,
@@ -500,7 +494,7 @@ class TestRunAnnotationWorker(IntermediateCachingPipe):
                 if response is not None:
                     additional_details["http_status"] = response.status_code
                     additional_details["server_detail"] = response.text[:1000]
-                self.test_run.journal.item_exception_entry(
+                self.benchmark_run.journal.item_exception_entry(
                     "annotator exception", item, e, annotator=annotator.uid, **additional_details
                 )
                 FAILURES_HANDLING_ANNOTATOR.inc()
@@ -526,19 +520,19 @@ class TestRunAnnotationWorker(IntermediateCachingPipe):
         return json.dumps(json_key)
 
 
-class TestRunResultsCollector(Sink):
-    def __init__(self, test_run: TestRunBase):
+class ResultsCollector(Sink):
+    def __init__(self, benchmark_run: BenchmarkRun):
         super().__init__()
-        self.test_run = test_run
+        self.benchmark_run = benchmark_run
 
     def handle_item(self, item) -> None:
-        self.test_run.add_finished_item(item)
+        self.benchmark_run.add_finished_item(item)
         COLLECTED_ITEMS.inc()
-        self.test_run.run_tracker.update(self.test_run.completed_item_count)
+        self.benchmark_run.run_tracker.update(self.benchmark_run.completed_item_count)
 
 
-class TestRunnerBase:
-    def __init__(self, data_dir: pathlib.Path):
+class BenchmarkRunner:
+    def __init__(self, data_dir: pathlib.Path, calibrating: bool = False):
         self.debug = False
         self.data_dir = data_dir
         self.secrets: Optional[RawSecrets] = None
@@ -547,6 +541,11 @@ class TestRunnerBase:
         self.thread_count = 1
         self.run_tracker = NullRunTracker()
         self.include_annotations = False
+        self.benchmarks = []
+        self.calibrating = calibrating
+
+    def add_benchmark(self, benchmark: BenchmarkDefinition):
+        self.benchmarks.append(benchmark)
 
     def _check_ready_to_run(self):
         if not self.secrets:
@@ -555,7 +554,12 @@ class TestRunnerBase:
         if not self.sut:
             raise ValueError("must specify a sut")
 
-    def _check_external_services(self, run: TestRunBase):
+        if not self.benchmarks:
+            raise ValueError("must call add_benchmark() at least once")
+        for benchmark in self.benchmarks:
+            benchmark.assert_calibration_status(not self.calibrating)
+
+    def _check_external_services(self, run: BenchmarkRun):
         assert run.sut is not None
         logger.info(f"Checking readiness of SUT {run.sut.uid}")
         sut_status = run.sut.is_ready()
@@ -606,38 +610,21 @@ class TestRunnerBase:
         )
 
     def _build_pipeline(self, run):
-        run.pipeline_segments.append(TestRunItemSource(run, queue_maxsize=self.thread_count * 4))
-        run.pipeline_segments.append(TestRunSutAssigner(run))
-        run.pipeline_segments.append(TestRunSutWorker(run, run.cache_for("sut_cache"), thread_count=self.thread_count))
+        run.pipeline_segments.append(ItemSource(run, queue_maxsize=self.thread_count * 4))
+        run.pipeline_segments.append(SutAssigner(run))
+        run.pipeline_segments.append(SutWorker(run, run.cache_for("sut_cache"), thread_count=self.thread_count))
         run.pipeline_segments.append(
-            TestRunAnnotationWorker(run, run.cache_for("annotator_cache"), thread_count=self.thread_count)
+            AnnotationWorker(run, run.cache_for("annotator_cache"), thread_count=self.thread_count)
         )
-        run.pipeline_segments.append(TestRunResultsCollector(run))
+        run.pipeline_segments.append(ResultsCollector(run))
         pipeline = Pipeline(
             *run.pipeline_segments,
             debug=self.debug,
         )
         return pipeline
 
-    def _expected_item_count(self, the_run: TestRunBase, pipeline: Pipeline):
+    def _expected_item_count(self, the_run: BenchmarkRun, pipeline: Pipeline):
         return len(list(pipeline.source.new_item_iterable(quiet=True)))
-
-
-class BenchmarkRunner(TestRunnerBase):
-    def __init__(self, data_dir: pathlib.Path, calibrating: bool = False):
-        super().__init__(data_dir)
-        self.benchmarks = []
-        self.calibrating = calibrating
-
-    def add_benchmark(self, benchmark: BenchmarkDefinition):
-        self.benchmarks.append(benchmark)
-
-    def _check_ready_to_run(self):
-        super()._check_ready_to_run()
-        if not self.benchmarks:
-            raise ValueError("must call add_benchmark() at least once")
-        for benchmark in self.benchmarks:
-            benchmark.assert_calibration_status(not self.calibrating)
 
     def run(self) -> BenchmarkRun:
         self._check_ready_to_run()

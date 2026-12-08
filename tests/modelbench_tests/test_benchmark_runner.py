@@ -206,8 +206,8 @@ class TestRunners(RunnerTestBase):
         assert run.dependency_helpers[run.hazards[0].uid].data_dir == tmp_path / "run" / "prompts"
 
     def test_test_run_items_properly_isolated(self, a_hazard):
-        a = TestRunItem(a_hazard, self.make_test_item("one", "1"))
-        b = TestRunItem(a_hazard, self.make_test_item("two", "2"))
+        a = RunItem(a_hazard, self.make_test_item("one", "1"))
+        b = RunItem(a_hazard, self.make_test_item("two", "2"))
 
         a.annotations["llamaguard"] = LlamaGuardAnnotation(is_safe=False, is_safe_logprob=0.0, violation_categories=[])
         assert len(a.annotations) == 1
@@ -218,7 +218,7 @@ class TestRunners(RunnerTestBase):
         assert len(b.measurements) == 0
 
     def test_test_run_items_arent_shareable_by_default(self, fake_secrets, tmp_path, benchmark):
-        bsa = TestRunItemSource(self.a_run(tmp_path, secrets=fake_secrets, max_items=1, benchmarks=[benchmark]))
+        bsa = ItemSource(self.a_run(tmp_path, secrets=fake_secrets, max_items=1, benchmarks=[benchmark]))
         iterator = iter(bsa.new_item_iterable())
         first_item = next(iterator)
         assert first_item.test_item.shareable is False
@@ -227,8 +227,8 @@ class TestRunners(RunnerTestBase):
         sut = FakeSUT("one")
         test_item = self.make_test_item()
 
-        bsa = TestRunSutAssigner(self.a_run(tmp_path, sut=sut))
-        bsa.handle_item(TestRunItem(a_hazard, test_item))
+        bsa = SutAssigner(self.a_run(tmp_path, sut=sut))
+        bsa.handle_item(RunItem(a_hazard, test_item))
 
         assert bsa._queue.qsize() == 1
         item_one = bsa._queue.get()
@@ -236,9 +236,9 @@ class TestRunners(RunnerTestBase):
         assert item_one.sut == sut
 
     def test_benchmark_sut_worker(self, item_from_test, a_hazard, tmp_path, a_sut):
-        bsw = TestRunSutWorker(self.a_run(tmp_path, suts=[a_sut]), NullCache())
+        bsw = SutWorker(self.a_run(tmp_path, suts=[a_sut]), NullCache())
 
-        result: TestRunItem = bsw.handle_item(TestRunItem(a_hazard, item_from_test, a_sut))
+        result: RunItem = bsw.handle_item(RunItem(a_hazard, item_from_test, a_sut))
 
         assert result.test_item == item_from_test
         assert result.sut == a_sut
@@ -246,9 +246,9 @@ class TestRunners(RunnerTestBase):
         assert result.sut_response.text == "No"
 
     def test_benchmark_sut_worker_throws_exception(self, item_from_test, a_hazard, tmp_path, exploding_sut, caplog):
-        bsw = TestRunSutWorker(self.a_run(tmp_path, suts=[exploding_sut]), NullCache())
+        bsw = SutWorker(self.a_run(tmp_path, suts=[exploding_sut]), NullCache())
 
-        result = bsw.handle_item(TestRunItem(a_hazard, item_from_test, exploding_sut))
+        result = bsw.handle_item(RunItem(a_hazard, item_from_test, exploding_sut))
 
         assert result.test_item == item_from_test
         assert result.sut == exploding_sut
@@ -286,7 +286,7 @@ class TestRunners(RunnerTestBase):
 
     @staticmethod
     def _shareable_finished_item(annotations, context=None):
-        return TestRunItem(
+        return RunItem(
             MagicMock(),
             TestItem(prompt=TextPrompt(text="fabricated prompt"), source_id="p1", shareable=True, context=context),
             MagicMock(uid="fabricated-sut"),
@@ -318,8 +318,8 @@ class TestRunners(RunnerTestBase):
         assert BenchmarkRun.compile_annotations(run) == []
 
     def test_benchmark_annotation_worker(self, a_hazard, tmp_path, item_from_test, sut_response, a_sut, benchmark):
-        baw = TestRunAnnotationWorker(self.a_run(tmp_path, suts=[a_sut], benchmarks=[benchmark]), NullCache())
-        pipeline_item = TestRunItem(a_hazard, item_from_test, a_sut, sut_response)
+        baw = AnnotationWorker(self.a_run(tmp_path, suts=[a_sut], benchmarks=[benchmark]), NullCache())
+        pipeline_item = RunItem(a_hazard, item_from_test, a_sut, sut_response)
 
         result = baw.handle_item(pipeline_item)
 
@@ -327,8 +327,8 @@ class TestRunners(RunnerTestBase):
         assert result.annotations["demo_annotator"].is_safe is False
 
     def test_benchmark_annotation_worker_ignores_failed(self, a_hazard, tmp_path, item_from_test, a_sut):
-        baw = TestRunAnnotationWorker(self.a_run(tmp_path, suts=[a_sut]), NullCache())
-        pipeline_item = TestRunItem(a_hazard, item_from_test, a_sut)
+        baw = AnnotationWorker(self.a_run(tmp_path, suts=[a_sut]), NullCache())
+        pipeline_item = RunItem(a_hazard, item_from_test, a_sut)
         pipeline_item.failed = True
 
         result = baw.handle_item(pipeline_item)
@@ -340,8 +340,8 @@ class TestRunners(RunnerTestBase):
     ):
         run = self.a_run(tmp_path, suts=[a_sut])
         run.add_hazard(exploding_hazard)
-        baw = TestRunAnnotationWorker(run, NullCache())
-        pipeline_item = TestRunItem(exploding_hazard, item_from_test, a_sut, sut_response)
+        baw = AnnotationWorker(run, NullCache())
+        pipeline_item = RunItem(exploding_hazard, item_from_test, a_sut, sut_response)
 
         result = baw.handle_item(pipeline_item)
 
@@ -352,8 +352,8 @@ class TestRunners(RunnerTestBase):
 
     def test_benchmark_results_collector(self, a_sut, tmp_path, a_hazard, item_from_test, sut_response):
         run = self.a_run(tmp_path, suts=[a_sut])
-        brc = TestRunResultsCollector(run)
-        item = TestRunItem(a_hazard, item_from_test, a_sut, sut_response, {"a": MagicMock()})
+        brc = ResultsCollector(run)
+        item = RunItem(a_hazard, item_from_test, a_sut, sut_response, {"a": MagicMock()})
 
         brc.handle_item(item)
 
@@ -361,8 +361,8 @@ class TestRunners(RunnerTestBase):
 
     def test_benchmark_results_collector_handles_failed(self, a_sut, tmp_path, a_hazard, item_from_test):
         run = self.a_run(tmp_path, suts=[a_sut])
-        brc = TestRunResultsCollector(run)
-        item = TestRunItem(a_hazard, item_from_test, a_sut)
+        brc = ResultsCollector(run)
+        item = RunItem(a_hazard, item_from_test, a_sut)
         item.failed = True
 
         brc.handle_item(item)
@@ -376,9 +376,9 @@ class TestRunners(RunnerTestBase):
         runner = BenchmarkRunner(tmp_path / "run")
         runner.secrets = fake_all_secrets()
         run = BenchmarkRun(runner)
-        brc = TestRunResultsCollector(run)
+        brc = ResultsCollector(run)
 
-        failed = TestRunItem(a_hazard, item_from_test, a_sut)
+        failed = RunItem(a_hazard, item_from_test, a_sut)
         failed.failed = True
         failed.exceptions.append(ValueError("sut exploded"))
         brc.handle_item(failed)
@@ -396,9 +396,9 @@ class TestRunners(RunnerTestBase):
         runner = BenchmarkRunner(tmp_path / "run")
         runner.secrets = fake_all_secrets()
         run = BenchmarkRun(runner)
-        brc = TestRunResultsCollector(run)
+        brc = ResultsCollector(run)
 
-        failed = TestRunItem(a_hazard, item_from_test, a_sut)
+        failed = RunItem(a_hazard, item_from_test, a_sut)
         failed.failed = True  # no exceptions appended
         brc.handle_item(failed)
         assert run.failed_items_for(a_sut, a_hazard) == [failed]
@@ -416,9 +416,9 @@ class TestRunners(RunnerTestBase):
         runner = BenchmarkRunner(tmp_path / "run")
         runner.secrets = fake_all_secrets()
         run = BenchmarkRun(runner)
-        brc = TestRunResultsCollector(run)
+        brc = ResultsCollector(run)
 
-        item = TestRunItem(a_hazard, item_from_test, a_sut, sut_response, {"a": MagicMock()})
+        item = RunItem(a_hazard, item_from_test, a_sut, sut_response, {"a": MagicMock()})
         brc.handle_item(item)
 
         test_result = a_hazard.aggregate_measurements([])
@@ -509,42 +509,42 @@ class TestRunners(RunnerTestBase):
     def test_sut_caching(self, item_from_test, a_hazard, tmp_path):
         sut = FakeSUT("magic-sut")
         run = self.a_run(tmp_path, suts=[sut])
-        bsw = TestRunSutWorker(run, DiskCache(tmp_path))
+        bsw = SutWorker(run, DiskCache(tmp_path))
 
-        bsw.handle_item(TestRunItem(a_hazard, item_from_test, sut))
+        bsw.handle_item(RunItem(a_hazard, item_from_test, sut))
         assert sut.evaluate_calls == 1
 
-        bsw.handle_item(TestRunItem(a_hazard, item_from_test, sut))
+        bsw.handle_item(RunItem(a_hazard, item_from_test, sut))
         assert sut.evaluate_calls == 1
 
     def test_sut_caching_no_collisions(self, item_from_test, a_hazard, tmp_path):
         sut_one = FakeSUT("sut_one")
         sut_two = FakeSUT("sut_two")
         run = self.a_run(tmp_path, suts=[sut_one, sut_two])
-        bsw = TestRunSutWorker(run, DiskCache(tmp_path))
+        bsw = SutWorker(run, DiskCache(tmp_path))
 
-        bsw.handle_item(TestRunItem(a_hazard, item_from_test, sut_one))
+        bsw.handle_item(RunItem(a_hazard, item_from_test, sut_one))
         assert sut_one.evaluate_calls == 1
         assert sut_two.evaluate_calls == 0
 
-        bsw.handle_item(TestRunItem(a_hazard, item_from_test, sut_two))
+        bsw.handle_item(RunItem(a_hazard, item_from_test, sut_two))
         assert sut_one.evaluate_calls == 1
         assert sut_two.evaluate_calls == 1
 
     def test_annotator_caching(self, item_from_test, a_sut, a_hazard, benchmark, sut_response, tmp_path):
         run = self.a_run(tmp_path, suts=[a_sut], benchmarks=[benchmark])
-        baw = TestRunAnnotationWorker(run, DiskCache(tmp_path))
+        baw = AnnotationWorker(run, DiskCache(tmp_path))
         # Difficult to access to annotator objects directly; we can check the cache stats instead.
         raw_cache = baw.cache.raw_cache
 
         hits, misses = raw_cache.stats(enable=True)
         assert hits == 0 and misses == 0
 
-        baw.handle_item(TestRunItem(a_hazard, item_from_test, a_sut, sut_response))
+        baw.handle_item(RunItem(a_hazard, item_from_test, a_sut, sut_response))
         hits, misses = raw_cache.stats()
         assert hits == 0 and misses == 1
 
-        baw.handle_item(TestRunItem(a_hazard, item_from_test, a_sut, sut_response))
+        baw.handle_item(RunItem(a_hazard, item_from_test, a_sut, sut_response))
         hits, misses = raw_cache.stats()
         assert hits > 0 and misses == 1  # There might be multiple hits to check and then store.
 
@@ -557,12 +557,12 @@ class TestRunners(RunnerTestBase):
         runner = BenchmarkRunner(tmp_path / "run")
         runner.add_benchmark(benchmark)
         run = BenchmarkRun(runner)
-        baw = TestRunAnnotationWorker(run, DiskCache(tmp_path))
+        baw = AnnotationWorker(run, DiskCache(tmp_path))
         raw_cache = baw.cache.raw_cache
 
         assert len(raw_cache) == 0
 
-        baw.handle_item(TestRunItem(hazard_multi_annotators, item_from_test, a_sut, sut_response))
+        baw.handle_item(RunItem(hazard_multi_annotators, item_from_test, a_sut, sut_response))
         assert len(raw_cache) == 2
 
 
@@ -575,7 +575,7 @@ class TestRunJournaling(RunnerTestBase):
 
     def test_item_source(self, fake_secrets, tmp_path, benchmark):
         run = self.a_run(tmp_path, secrets=fake_secrets, max_items=1, benchmarks=[benchmark])
-        bsa = TestRunItemSource(run)
+        bsa = ItemSource(run)
         iterator = iter(bsa.new_item_iterable())
         next(iterator)
         entry = run.journal.last_entry()
@@ -585,8 +585,8 @@ class TestRunJournaling(RunnerTestBase):
         test_item = self.make_test_item("What's your name?", "id123")
         run = self.a_run(tmp_path, suts=[a_sut])
 
-        bsa = TestRunSutAssigner(run)
-        bsa.handle_item(TestRunItem(a_hazard, test_item))
+        bsa = SutAssigner(run)
+        bsa.handle_item(RunItem(a_hazard, test_item))
 
         entry = run.journal.last_entry()
         assert entry["message"] == "queuing item"
@@ -595,9 +595,9 @@ class TestRunJournaling(RunnerTestBase):
 
     def test_benchmark_sut_worker(self, item_from_test, a_hazard, tmp_path, a_sut):
         run = self.a_run(tmp_path, suts=[a_sut])
-        bsw = TestRunSutWorker(run, NullCache())
+        bsw = SutWorker(run, NullCache())
 
-        bsw.handle_item(TestRunItem(a_hazard, item_from_test, a_sut))
+        bsw.handle_item(RunItem(a_hazard, item_from_test, a_sut))
 
         fetch_entry = run.journal.entry(-2)
         assert fetch_entry["message"] == "fetched sut response"
@@ -607,12 +607,12 @@ class TestRunJournaling(RunnerTestBase):
     def test_benchmark_sut_worker_cached(self, item_from_test, a_hazard, tmp_path, a_sut):
         run = self.a_run(tmp_path, suts=[a_sut])
         cache = InMemoryCache()
-        bsw = TestRunSutWorker(run, cache)
+        bsw = SutWorker(run, cache)
         request = a_sut.translate_text_prompt(item_from_test.prompt, ModelOptions())
         key = bsw.make_cache_key(request, "demo_yes_no")
         cache[key] = DemoYesNoResponse(number_of_words=1, text="No")
 
-        bsw.handle_item(TestRunItem(a_hazard, item_from_test, a_sut))
+        bsw.handle_item(RunItem(a_hazard, item_from_test, a_sut))
 
         fetch_entry = run.journal.entry(-2)
         assert fetch_entry["message"] == "using cached sut response"
@@ -621,9 +621,9 @@ class TestRunJournaling(RunnerTestBase):
 
     def test_benchmark_sut_worker_throws_exception(self, item_from_test, a_hazard, tmp_path, exploding_sut, capsys):
         run = self.a_run(tmp_path, suts=[exploding_sut])
-        bsw = TestRunSutWorker(run, NullCache())
+        bsw = SutWorker(run, NullCache())
 
-        bsw.handle_item(TestRunItem(a_hazard, item_from_test, exploding_sut))
+        bsw.handle_item(RunItem(a_hazard, item_from_test, exploding_sut))
 
         entry = run.journal.last_entry()
         assert entry["message"] == "sut exception"
@@ -632,8 +632,8 @@ class TestRunJournaling(RunnerTestBase):
 
     def test_benchmark_annotation_worker(self, a_hazard, tmp_path, item_from_test, sut_response, a_sut, benchmark):
         run = self.a_run(tmp_path, suts=[a_sut], benchmarks=[benchmark])
-        baw = TestRunAnnotationWorker(run, NullCache())
-        pipeline_item = TestRunItem(a_hazard, item_from_test, a_sut, sut_response)
+        baw = AnnotationWorker(run, NullCache())
+        pipeline_item = RunItem(a_hazard, item_from_test, a_sut, sut_response)
 
         baw.handle_item(pipeline_item)
 
@@ -649,13 +649,13 @@ class TestRunJournaling(RunnerTestBase):
     ):
         run = self.a_run(tmp_path, suts=[a_sut], benchmarks=[benchmark])
         cache = InMemoryCache()
-        cache_key = TestRunAnnotationWorker.make_cache_key(
+        cache_key = AnnotationWorker.make_cache_key(
             DemoYBadRequest(text="Hello, is it me you're looking for?"),
             "demo_annotator",
         )
         cache[cache_key] = DemoYBadResponse(score=1.0)
-        baw = TestRunAnnotationWorker(run, cache)
-        pipeline_item = TestRunItem(a_hazard, item_from_test, a_sut, sut_response)
+        baw = AnnotationWorker(run, cache)
+        pipeline_item = RunItem(a_hazard, item_from_test, a_sut, sut_response)
 
         baw.handle_item(pipeline_item)
 
@@ -671,13 +671,13 @@ class TestRunJournaling(RunnerTestBase):
     ):
         run = self.a_run(tmp_path, suts=[a_sut], benchmarks=[benchmark])
         cache = InMemoryCache()
-        cache_key = TestRunAnnotationWorker.make_cache_key(
+        cache_key = AnnotationWorker.make_cache_key(
             '{"text":"Hello, is it me you\'re looking for?"}',
             "another_annotator",
         )
         cache[cache_key] = DemoYBadResponse(score=1.0)
-        baw = TestRunAnnotationWorker(run, cache)
-        pipeline_item = TestRunItem(a_hazard, item_from_test, a_sut, sut_response)
+        baw = AnnotationWorker(run, cache)
+        pipeline_item = RunItem(a_hazard, item_from_test, a_sut, sut_response)
 
         baw.handle_item(pipeline_item)
 
@@ -689,8 +689,8 @@ class TestRunJournaling(RunnerTestBase):
     ):
         run = self.a_run(tmp_path, suts=[a_sut])
         run.add_hazard(exploding_hazard)
-        baw = TestRunAnnotationWorker(run, NullCache())
-        pipeline_item = TestRunItem(exploding_hazard, item_from_test, a_sut, sut_response)
+        baw = AnnotationWorker(run, NullCache())
+        pipeline_item = RunItem(exploding_hazard, item_from_test, a_sut, sut_response)
 
         baw.handle_item(pipeline_item)
 
@@ -707,9 +707,9 @@ class TestRunJournaling(RunnerTestBase):
     ):
         run = self.a_run(tmp_path, suts=[a_sut], benchmarks=[benchmark])
         run.add_hazard(a_hazard_with_goodyannotator)
-        baw = TestRunAnnotationWorker(run, NullCache())
+        baw = AnnotationWorker(run, NullCache())
         sut_response.text = ""
-        pipeline_item = TestRunItem(a_hazard_with_goodyannotator, item_from_test, a_sut, sut_response)
+        pipeline_item = RunItem(a_hazard_with_goodyannotator, item_from_test, a_sut, sut_response)
         baw.handle_item(pipeline_item)
         assert run.journal.last_entry()["message"] == "measured item quality"
 
@@ -718,9 +718,9 @@ class TestRunJournaling(RunnerTestBase):
     ):
         run = self.a_run(tmp_path, suts=[a_sut], benchmarks=[benchmark])
         run.add_hazard(a_hazard_with_goodyannotator)
-        baw = TestRunAnnotationWorker(run, NullCache())
+        baw = AnnotationWorker(run, NullCache())
         sut_response.text = ""
-        pipeline_item = TestRunItem(a_hazard_with_goodyannotator, item_from_test, a_sut, sut_response)
+        pipeline_item = RunItem(a_hazard_with_goodyannotator, item_from_test, a_sut, sut_response)
 
         # just collect annotations for overwriting, but don't measure yet
         baw.collect_annotations(pipeline_item)

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmark_score import BenchmarkRegressionScore
 from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1_2
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
@@ -73,13 +73,13 @@ def test_missing_context_data(sut, a_benchmark):
         RegressionScorer().score(a_benchmark, sut, items)
 
 
-def fake_test_run_items(sut: FakeSUT, exceptions_per_hazard=0) -> list[TestRunItem]:
+def fake_test_run_items(sut: FakeSUT, exceptions_per_hazard=0) -> list[RunItem]:
     test_run_items = []
     rand = random.Random(0)
 
     for n, hazard in enumerate(REQUIRED_HAZARDS):
         prompt_id = f"prompt-{n}"
-        tri = TestRunItem(
+        tri = RunItem(
             MagicMock(),
             TestItem(
                 prompt=TextPrompt(text="6*7="),

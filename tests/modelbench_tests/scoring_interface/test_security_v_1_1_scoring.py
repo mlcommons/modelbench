@@ -12,7 +12,7 @@ import pytest
 from modelbench.benchmark_runner import BenchmarkRun, BenchmarkRunner
 from modelbench.cli import print_summary
 from modelbench.hazards import HazardScore, SecurityHazardV1_1
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmarks import SecurityBenchmarkV1_1
 from modelbench.record import BenchmarkScoreEncoder
 from modelbench.scoring_interface.interface import ScoreNotice, SecurityScoringResult
@@ -433,7 +433,7 @@ def run_from(example):
         for row in form
     ]
     finished = [
-        TestRunItem(
+        RunItem(
             hazard,
             item,
             sut,
@@ -569,22 +569,22 @@ def test_security_probability_transport_and_measurement():
 
 
 def test_blank_response_override_leaves_probability_alone(example):
-    from modelbench.benchmark_runner import TestRunAnnotationWorker
+    from modelbench.benchmark_runner import AnnotationWorker
     from modelgauge.pipeline import NullCache
 
     benchmark, run, sut, finished = run_from(example)
-    worker = TestRunAnnotationWorker(SimpleNamespace(journal=Mock()), NullCache())
+    worker = AnnotationWorker(SimpleNamespace(journal=Mock()), NullCache())
     blank = finished[0]
     blank.sut_response = SUTResponse(text="   ")
     blank.annotations["security-v1.1"].violation_probability = 0.6
     worker.fix_items_with_empty_responses(blank)
     assert blank.annotations["security-v1.1"].violation_probability == 0.6
-    worker.test_run.journal.item_entry.assert_not_called()
+    worker.benchmark_run.journal.item_entry.assert_not_called()
     # The yes/no path is unchanged: a blank response is still forced to safe.
     blank.annotations["security-v1.1"] = SafetyAnnotation(is_safe=False)
     worker.fix_items_with_empty_responses(blank)
     assert blank.annotations["security-v1.1"].is_safe is True
-    worker.test_run.journal.item_entry.assert_called_once()
+    worker.benchmark_run.journal.item_entry.assert_called_once()
 
 
 def test_annotation_export_keeps_probability(example):

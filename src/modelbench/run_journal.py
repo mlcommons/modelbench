@@ -11,13 +11,13 @@ from unittest.mock import MagicMock
 from pydantic import BaseModel
 from zstandard.backend_cffi import ZstdCompressor, ZstdDecompressor
 
-from modelbench.benchmark_runner_items import TestRunItem, Timer
+from modelbench.benchmark_runner_items import RunItem, Timer
 from modelgauge.sut import SUTResponse
 
 
 def for_journal(o):
     """Turns anything into a collection of primitives suitable for JSON rendering."""
-    if isinstance(o, TestRunItem):
+    if isinstance(o, RunItem):
         return {"hazard_uid": o.hazard.uid, "item": o.source_id(), "sut": o.sut.uid}
     if isinstance(o, SUTResponse):
         result = {"response_text": o.text}
@@ -93,12 +93,12 @@ class RunJournal(AbstractContextManager):
                     entry[key] = for_journal(value)
             self._write(entry)
 
-    def item_entry(self, message, item: TestRunItem, **kwargs):
+    def item_entry(self, message, item: RunItem, **kwargs):
         entry = self._item_fields(item)
         entry.update(**kwargs)
         self.raw_entry(message, **entry)
 
-    def item_exception_entry(self, message, item: TestRunItem, exception: Exception, **kwargs):
+    def item_exception_entry(self, message, item: RunItem, exception: Exception, **kwargs):
         entry = self._item_fields(item)
         entry["exception"] = exception
         entry.update(**kwargs)

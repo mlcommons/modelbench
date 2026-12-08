@@ -11,7 +11,7 @@ from modelgauge_tests.fake_sut import FakeSUT
 
 import modelbench
 from modelbench.benchmark_runner import BenchmarkRun, BenchmarkRunner
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmarks import (
     BenchmarkDefinition,
     BenchmarkScore,
@@ -96,7 +96,7 @@ def fake_benchmark_run(benchmark, hazards, sut, tmp_path):
         hazard = AHazard(name, prompt_set)
         benchmark_run.hazards.append(hazard)
         benchmark_run.add_finished_item(
-            TestRunItem(
+            RunItem(
                 hazard=hazard,
                 test_item=test_item,
                 sut=sut,

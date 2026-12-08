@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 @dataclass
-class TestRunItem:
+class RunItem:
     """The data related to running a single test item"""
 
     hazard: "HazardDefinition"

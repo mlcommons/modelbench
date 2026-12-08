@@ -10,7 +10,7 @@ import pytest
 
 from modelbench.benchmark_runner import BenchmarkRunner
 from modelbench.cli import print_summary
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1_2_1, benchmark_class_for
 from modelbench.hazards import HazardRecord, HazardScore, SafeHazardV1_2_1, SafeTestItemContext
 from modelbench.record import BenchmarkScoreEncoder
@@ -364,7 +364,7 @@ def run_from(example):
         )
         items_by_hazard.setdefault(hazard_uid, []).append(item)
         finished.setdefault(hazard_uid, []).append(
-            TestRunItem(
+            RunItem(
                 None,
                 item,
                 sut,

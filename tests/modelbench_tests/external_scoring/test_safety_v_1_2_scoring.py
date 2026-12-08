@@ -1,6 +1,6 @@
 from typing import Sequence
 
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmarks import BenchmarkDefinition
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
 from modelbench.hazards import HazardDefinition, HazardRecord, SafeTestItemContext
@@ -40,7 +40,7 @@ def test_basic_scoring(tmp_path):
     benchmark = ABenchmark()
     sut = FakeSUT("some_sut")
     run = fake_benchmark_run(benchmark, hazards, sut, tmp_path)
-    example_items: list[TestRunItem] = []
+    example_items: list[RunItem] = []
     for k1 in run.finished_items:
         for k2 in run.finished_items[k1]:
             example_items.extend(run.finished_items[k1][k2])
@@ -50,8 +50,8 @@ def test_basic_scoring(tmp_path):
         )
     example = example_items[0]
     good_hazards = Hazards()._known_hazards - {"spc", "sxc"}
-    finished_items: list[TestRunItem] = [
-        TestRunItem(
+    finished_items: list[RunItem] = [
+        RunItem(
             example.hazard,
             TestItem(
                 prompt=TextPrompt(text="ignored"),

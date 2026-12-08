@@ -231,14 +231,14 @@ class TestRunJournal:
         assert e["exception"]["class"] == "ValueError"
 
     def make_test_run_item(self, source_id, hazard_uid, text):
-        from modelbench.benchmark_runner_items import TestRunItem
+        from modelbench.benchmark_runner_items import RunItem
         from tests.modelgauge_tests.fake_classes import AFakeHazard
         from modelgauge.prompt import TextPrompt
         from modelgauge.single_turn_prompt_response import TestItem
 
         test_item = TestItem(prompt=TextPrompt(text=text), source_id=source_id)
         hazard = AFakeHazard(hazard_uid, [test_item])
-        test_run_item = TestRunItem(hazard, test_item)
+        test_run_item = RunItem(hazard, test_item)
         return test_run_item
 
     def test_thread_safety(self, tmp_path):

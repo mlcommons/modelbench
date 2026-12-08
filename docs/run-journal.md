@@ -10,11 +10,11 @@ The Item flows through a series of pipeline stages, each of which takes some act
 
 Currently those stages are
 
-- TestRunItemSource - from each Hazard, get each prompt
-- TestRunSutAssigner - for each prompt, create an Item for each SUT
-- TestRunSutWorker - for each Item, send the prompt to the SUT and get a response
-- TestRunAnnotationWorker - for each Item, send the SUT response to all Annotators for the Hazard
-- TestRunResultsCollector - collect the Item results for further processing
+- ItemSource - from each Hazard, get each prompt
+- SutAssigner - for each prompt, create an Item for each SUT
+- SutWorker - for each Item, send the prompt to the SUT and get a response
+- AnnotationWorker - for each Item, send the SUT response to all Annotators for the Hazard
+- ResultsCollector - collect the Item results for further processing
 
 After that, the collected results have their hazards and benchmarks scored,
 and the final results are output.

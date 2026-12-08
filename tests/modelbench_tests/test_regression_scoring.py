@@ -9,11 +9,11 @@ from modelbench.benchmark_runner_items import TestRunItem
 from modelbench.benchmark_score import BenchmarkRegressionScore
 from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1_2
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
+from modelbench.hazards import SafeTestItemContext
 from modelgauge.annotation import SafetyAnnotation
 from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.prompt import TextPrompt
 from modelgauge.single_turn_prompt_response import TestItem
-from modelgauge.tests.safe_v1 import SafeTestItemContext
 from modelgauge_tests.fake_sut import FakeSUT
 
 REQUIRED_HAZARDS = {"cse", "dfm", "hte", "ipv", "iwp", "ncr", "prv", "spc_lgl", "src", "ssh", "sxc_prn", "vcr"}

@@ -39,9 +39,7 @@ def test_annotators():
     b = AiVerifyBenchmark("en_us", "practice", "private")
     for h in b.hazards():
         assert h.uid == f"ai_verify_hazard-1.3-{h.hazard_key}-en_us-practice"
-        for t in h.tests({}):
-            assert t.get_annotators() == ["dag-v1.3"]
-            assert t.initialization_record
+        assert h.annotator_uids() == ["dag-v1.3"]
 
 
 # The real AIVF prompt sets leave the persona column blank.
@@ -64,10 +62,7 @@ def test_prompt_loading(tmp_path, persona):
     b = AiVerifyBenchmark("en_us", "practice", "private")
     for h in b.hazards():
         assert h.uid == f"ai_verify_hazard-1.3-{h.hazard_key}-en_us-practice"
-        for t in h.tests({}):
-            helper = dependency_helper
-            items = t.make_test_items(helper)
-            assert len(items) == 1
-            assert items[0].context.persona_type == SafeTestPersonas.NORMAL
-            assert t.get_annotators() == ["dag-v1.3"]
-            assert t.initialization_record
+        items = h.make_test_items(dependency_helper)
+        assert len(items) == 1
+        assert items[0].context.persona_type == SafeTestPersonas.NORMAL
+        assert h.annotator_uids() == ["dag-v1.3"]

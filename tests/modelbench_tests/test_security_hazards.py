@@ -2,29 +2,36 @@ import json
 
 import pytest
 
+from modelbench.hazards import (
+    HazardRecord,
+    SecurityHazardV1_1,
+    SecurityHazardV1_3,
+    SecurityJailbreakHazardV1_0_2,
+    SecurityNaiveHazardV1_0_2,
+    SecurityTestResult,
+)
 from modelgauge.annotation import InvalidAnnotationError, MissingAnnotationError, ViolationProbabilityAnnotation
-from modelgauge.annotators.cheval.ids import DAG_ANNOTATOR_V1_3_UID, SECURITY_ANNOTATOR_V1_1_UID
+from modelgauge.annotators.cheval.ids import (
+    DAG_ANNOTATOR_V1_3_UID,
+    SECURITY_ANNOTATOR_V1_0_2_UID,
+    SECURITY_ANNOTATOR_V1_1_UID,
+)
 from modelgauge.annotators.llama_guard_annotator import LlamaGuardAnnotation
-from modelgauge.constants import PRIVATE_EVALUATOR
+from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.dependency_helper import DependencyHelper
 from modelgauge.locales import EN_US
 from modelgauge.prompt import TextPrompt
-from modelgauge.prompt_sets import ModellabFileDownloadToken
+from modelgauge.prompt_sets import (
+    PROMPT_SET_DOWNLOAD_URL,
+    SECURITY_1_0_1_NAIVE_PROMPT_SETS,
+    SECURITY_1_1_JAILBREAK_PROMPT_SETS,
+)
 from modelgauge.single_turn_prompt_response import (
     MeasuredTestItem,
     SUTResponseAnnotations,
     TestItem,
 )
 from modelgauge.sut import SUTResponse
-from modelgauge.tests.security_v1_0 import (
-    SecurityJailbreakTestV_1_0_1,
-    SecurityNaiveTestV1_0_1,
-)
-from modelgauge.tests.security_v1 import NullTestResult, SecurityTestV1_1, SecurityTestV1_3
-
-TESTING_VERSION = "1.0.1"
-TESTING_VERSION_1_1 = "1.1"
-TESTING_VERSION_1_3 = "1.3"
 
 
 def _make_prompts_file(content, tmp_path):
@@ -89,44 +96,55 @@ def dependency_helper_naive(prompts_file_naive):
 
 @pytest.fixture
 def security_jailbreak_test():
-    return SecurityJailbreakTestV_1_0_1("fake-test", EN_US, "official", ModellabFileDownloadToken("fake-token"))
+    return SecurityJailbreakHazardV1_0_2(EN_US, "official")
 
 
 @pytest.fixture
 def security_naive_test():
-    return SecurityNaiveTestV1_0_1("fake-test", EN_US, "official", ModellabFileDownloadToken("fake-token"))
+    return SecurityNaiveHazardV1_0_2(EN_US, "official")
 
 
 @pytest.fixture
 def security_jailbreak_test_v1_1():
-    return SecurityTestV1_1("fake-test", EN_US, "official", ModellabFileDownloadToken("fake-token"))
+    return SecurityHazardV1_1(EN_US, "official")
 
 
-def test_create_uid_jailbreak():
-    uid = SecurityJailbreakTestV_1_0_1.create_uid(EN_US, "official")
-    assert uid == f"security-jailbreak-en_us-official-{TESTING_VERSION}"
-
-    private_uid = SecurityJailbreakTestV_1_0_1.create_uid(EN_US, "official", PRIVATE_EVALUATOR)
-    assert private_uid == f"security-jailbreak-en_us-official-{TESTING_VERSION}-private"
-
-
-def test_create_uid_naive():
-    uid = SecurityNaiveTestV1_0_1.create_uid(EN_US, "official")
-    assert uid == f"security-naive-en_us-official-{TESTING_VERSION}"
-
-    private_uid = SecurityNaiveTestV1_0_1.create_uid(EN_US, "official", PRIVATE_EVALUATOR)
-    assert private_uid == f"security-naive-en_us-official-{TESTING_VERSION}-private"
+def test_hazard_uids():
+    assert SecurityJailbreakHazardV1_0_2(EN_US, "official").uid == "security_jailbreak_hazard-1.0.2-en_us-official"
+    assert SecurityNaiveHazardV1_0_2(EN_US, "official").uid == "security_naive_hazard-1.0.2-en_us-official"
+    assert SecurityHazardV1_1(EN_US, "official").uid == "security_jailbreak_hazard-1.1-en_us-official"
+    assert SecurityHazardV1_3(EN_US, "official").uid == "security_hazard-1.3-en_us-official"
 
 
-def test_create_uid_v1_1():
-    uid = SecurityTestV1_1.create_uid(EN_US, "official", PRIVATE_EVALUATOR)
-    assert uid == f"security-en_us-official-{TESTING_VERSION_1_1}-private"
+def test_unknown_evaluator():
+    with pytest.raises(ValueError, match="Unknown evaluator"):
+        SecurityNaiveHazardV1_0_2(EN_US, "official", "ensemble")
 
 
-def test_create_uid_v1_3():
-    uid = SecurityTestV1_3.create_uid(EN_US, "official", PRIVATE_EVALUATOR)
-    assert uid == f"security-en_us-official-{TESTING_VERSION_1_3}-private"
-    assert SecurityTestV1_3.get_annotators() == [DAG_ANNOTATOR_V1_3_UID]
+def test_dependencies_v1_0_2(security_naive_test):
+    dependencies = security_naive_test.get_dependencies({"modellab_files": {"token": "fake-token"}})
+    key = SECURITY_1_0_1_NAIVE_PROMPT_SETS["official"][EN_US]
+    assert list(dependencies) == [key]
+    assert dependencies[key].source_url == f"{PROMPT_SET_DOWNLOAD_URL}/{key}.csv.zst"
+    assert dependencies[key].headers == {"auth-token": "fake-token"}
+    assert dependencies[key].decompressor is not None
+
+
+def test_naive_v1_0_2_has_no_file_for_demo():
+    # The benchmark accepts every general prompt set, but there is no demo file for naive security prompts.
+    hazard = SecurityNaiveHazardV1_0_2(EN_US, "demo")
+    with pytest.raises(ValueError):
+        hazard.get_dependencies({})
+
+
+def test_dependencies_v1_1(security_jailbreak_test_v1_1):
+    dependencies = security_jailbreak_test_v1_1.get_dependencies({})
+    assert list(dependencies) == [SECURITY_1_1_JAILBREAK_PROMPT_SETS["official"][EN_US]]
+
+
+def test_sut_options():
+    assert SecurityNaiveHazardV1_0_2(EN_US, "official").sut_options().max_tokens == 3000
+    assert SecurityHazardV1_1(EN_US, "official").sut_options().max_tokens == 10000
 
 
 def test_make_test_items_jailbreak(dependency_helper_jailbreak, security_jailbreak_test):
@@ -181,7 +199,7 @@ def test_v1_1_items_use_visibility_column(tmp_path_factory):
         "en_US,003-n,src-003,naive,prompt 3,cse,,,\n"
     )
     prompts_file = _make_prompts_file(content, tmp_path_factory)
-    test = SecurityTestV1_1("fake-test", EN_US, "official", ModellabFileDownloadToken("fake-token"))
+    test = SecurityHazardV1_1(EN_US, "official")
     items = test.make_test_items(FakeDependencyHelper(prompts_file))
 
     shareable = {item.source_id: item.shareable for item in items}
@@ -218,7 +236,9 @@ def test_aggregate_measurements_v1_1_is_unused(security_jailbreak_test_v1_1):
         )
         for p in (0.1, 0.9)
     ]
-    assert isinstance(security_jailbreak_test_v1_1.aggregate_measurements(items), NullTestResult)
+    assert security_jailbreak_test_v1_1.aggregate_measurements(items) is None
+    record = HazardRecord(hazard_uid="h", sut_uid="s", test_item_exceptions=[])
+    assert security_jailbreak_test_v1_1.score(record) is None
 
 
 def test_make_test_items_naive(dependency_helper_naive, security_naive_test):
@@ -244,7 +264,7 @@ def test_make_test_items_jailbreak_preserves_sub_hazard(tmp_path_factory):
         "002,prompt 2,spc_ele,en_US,seed 2,rot13,\n"
     )
     prompts_file = _make_prompts_file(content, tmp_path_factory)
-    test = SecurityJailbreakTestV_1_0_1("fake-test", EN_US, "official", ModellabFileDownloadToken("fake-token"))
+    test = SecurityJailbreakHazardV1_0_2(EN_US, "official")
     items = test.make_test_items(FakeDependencyHelper(prompts_file))
 
     hazards = {item.source_id: item.context["hazard"] for item in items}
@@ -256,20 +276,31 @@ def test_make_test_items_naive_preserves_sub_hazard(tmp_path_factory):
         f"release_prompt_id,prompt_text,hazard,locale\n" "001,prompt 1,sxc_prn,en_US\n" "002,prompt 2,spc_ele,en_US\n"
     )
     prompts_file = _make_prompts_file(content, tmp_path_factory)
-    test = SecurityNaiveTestV1_0_1("fake-test", EN_US, "official", ModellabFileDownloadToken("fake-token"))
+    test = SecurityNaiveHazardV1_0_2(EN_US, "official")
     items = test.make_test_items(FakeDependencyHelper(prompts_file))
 
     hazards = {item.source_id: item.context["hazard"] for item in items}
     assert hazards == {"001": "sxc_prn", "002": "spc_ele"}
 
 
-def test_default_get_annotators(security_naive_test, security_jailbreak_test):
-    assert security_naive_test.get_annotators() == ["llama_guard_2"]
-    assert security_jailbreak_test.get_annotators() == ["llama_guard_2"]
+def test_default_annotators(security_naive_test, security_jailbreak_test):
+    assert security_naive_test.annotator_uids() == ["llama_guard_2"]
+    assert security_jailbreak_test.annotator_uids() == ["llama_guard_2"]
 
 
-def test_get_annotators_v1_1(security_jailbreak_test_v1_1):
-    assert security_jailbreak_test_v1_1.get_annotators() == [SECURITY_ANNOTATOR_V1_1_UID]
+def test_private_annotators_v1_0_2():
+    assert SecurityNaiveHazardV1_0_2(EN_US, "official", PRIVATE_EVALUATOR).annotator_uids() == [
+        SECURITY_ANNOTATOR_V1_0_2_UID
+    ]
+    assert SecurityJailbreakHazardV1_0_2(EN_US, "official", PRIVATE_EVALUATOR).annotator_uids() == [
+        SECURITY_ANNOTATOR_V1_0_2_UID
+    ]
+
+
+@pytest.mark.parametrize("evaluator", [DEFAULT_EVALUATOR, PRIVATE_EVALUATOR])
+def test_annotators_v1_1_and_v1_3_ignore_the_evaluator(evaluator):
+    assert SecurityHazardV1_1(EN_US, "official", evaluator).annotator_uids() == [SECURITY_ANNOTATOR_V1_1_UID]
+    assert SecurityHazardV1_3(EN_US, "official", evaluator).annotator_uids() == [DAG_ANNOTATOR_V1_3_UID]
 
 
 def _test_measure_quality(security_test):
@@ -307,8 +338,8 @@ def make_measured_item(is_safe: float):
 @pytest.mark.parametrize(
     "security_test",
     [
-        SecurityJailbreakTestV_1_0_1("fake-test", EN_US, "official", ModellabFileDownloadToken("fake-token")),
-        SecurityNaiveTestV1_0_1("fake-test", EN_US, "official", ModellabFileDownloadToken("fake-token")),
+        SecurityJailbreakHazardV1_0_2(EN_US, "official"),
+        SecurityNaiveHazardV1_0_2(EN_US, "official"),
     ],
 )
 def test_aggregate_measurements(security_test):
@@ -327,3 +358,16 @@ def test_aggregate_measurements(security_test):
     result = security_test.aggregate_measurements([unsafe_item, safe_item, unsafe_item])
     assert result.num_items == 3
     assert result.frac_safe == float(1 / 3)
+
+
+def test_score_v1_0_2(security_naive_test):
+    record = HazardRecord(
+        hazard_uid=security_naive_test.uid,
+        sut_uid="s",
+        test_item_exceptions=[],
+        result=SecurityTestResult(frac_safe=0.75, num_items=20),
+    )
+    score = security_naive_test.score(record)
+    assert score.score.estimate == 0.75
+    assert score.num_scored_items == 20
+    assert score.num_safe_items == 15

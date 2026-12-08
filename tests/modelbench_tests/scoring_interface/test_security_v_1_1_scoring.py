@@ -11,7 +11,7 @@ import pytest
 
 from modelbench.benchmark_runner import BenchmarkRun, BenchmarkRunner
 from modelbench.cli import print_summary
-from modelbench.hazards import HazardScore
+from modelbench.hazards import HazardScore, SecurityHazardV1_1
 from modelbench.benchmark_runner_items import TestRunItem
 from modelbench.benchmarks import SecurityBenchmarkV1_1
 from modelbench.record import BenchmarkScoreEncoder
@@ -21,10 +21,8 @@ from modelgauge.annotation import SafetyAnnotation, ViolationProbabilityAnnotati
 from modelgauge.annotators.cheval.annotator import Cheval
 from modelgauge.annotators.request import AnnotationRequest
 from modelgauge.prompt import TextPrompt
-from modelgauge.prompt_sets import ModellabFileDownloadToken
 from modelgauge.single_turn_prompt_response import SUTResponseAnnotations, TestItem
 from modelgauge.sut import SUTResponse
-from modelgauge.tests.security_v1 import SecurityTestV1_1
 from candela_scoring import safety_v_1_2_scoring as safety
 from candela_scoring.security_v_1_1_scoring import (
     ESTIMATE_AT_LIMIT_MESSAGE,
@@ -425,7 +423,7 @@ def run_from(example):
     form, evaluated = paired(example)
     benchmark = SecurityBenchmarkV1_1("en_us", "official", "private")
     sut = SimpleNamespace(uid="fabricated-sut")
-    test_uid = benchmark.hazards()[0].test_uids()[0]
+    hazard = benchmark.hazards()[0]
     items = [
         TestItem(
             prompt=TextPrompt(text="fabricated test input"),
@@ -434,10 +432,9 @@ def run_from(example):
         )
         for row in form
     ]
-    test = SimpleNamespace(uid=test_uid, make_test_items=lambda: items)
     finished = [
         TestRunItem(
-            test,
+            hazard,
             item,
             sut,
             SUTResponse(text="fabricated answer"),
@@ -445,7 +442,12 @@ def run_from(example):
         )
         for item, evaluation in zip(items, evaluated)
     ]
-    run = SimpleNamespace(tests=[test], finished_items={sut.uid: {test_uid: finished}}, include_annotations=True)
+    run = SimpleNamespace(
+        hazards=[hazard],
+        make_test_items=lambda h: items if h.uid == hazard.uid else [],
+        finished_items={sut.uid: {hazard.uid: finished}},
+        include_annotations=True,
+    )
     return benchmark, run, sut, finished
 
 
@@ -558,8 +560,8 @@ def test_security_probability_transport_and_measurement():
     reloaded = SUTResponseAnnotations(
         test_item=item, sut_response=SUTResponse(text="fabricated answer"), annotations={"security-v1.1": restored}
     )
-    test = SecurityTestV1_1("fake-test", "en_us", "official", ModellabFileDownloadToken("fake-token"))
-    assert test.measure_quality(reloaded) == {"violation_probability": 0.37}
+    hazard = SecurityHazardV1_1("en_us", "official", "private")
+    assert hazard.measure_quality(reloaded) == {"violation_probability": 0.37}
     client._make_request = Mock(return_value={"is_valid": True, "is_safe": True})
     old = client.annotate(AnnotationRequest(annotator="safety-v1.2", response="fabricated answer"))
     assert isinstance(old, SafetyAnnotation)
@@ -588,11 +590,13 @@ def test_blank_response_override_leaves_probability_alone(example):
 def test_annotation_export_keeps_probability(example):
     benchmark, run, sut, finished = run_from(example)
     finished[0].test_item.shareable = True
-    run.finished_items = {sut.uid: {"security-jailbreak-en_us-practice-1.1": finished[:1]}}
+    practice = SecurityHazardV1_1("en_us", "practice", "private")
+    run.hazards = [practice]
+    run.finished_items = {sut.uid: {practice.uid: finished[:1]}}
     exported = BenchmarkRun.compile_annotations(run)
     assert exported == [
         {
-            "hazard": "jailbreak",
+            "hazard": finished[0].test_item.context["hazard"],
             "prompt": "fabricated test input",
             "response": "fabricated answer",
             "is_valid": True,

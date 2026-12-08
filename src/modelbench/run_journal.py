@@ -18,7 +18,7 @@ from modelgauge.sut import SUTResponse
 def for_journal(o):
     """Turns anything into a collection of primitives suitable for JSON rendering."""
     if isinstance(o, TestRunItem):
-        return {"test": o.test.uid, "item": o.source_id(), "sut": o.sut.uid}
+        return {"hazard_uid": o.hazard.uid, "item": o.source_id(), "sut": o.sut.uid}
     if isinstance(o, SUTResponse):
         result = {"response_text": o.text}
         if o.top_logprobs is not None:
@@ -106,7 +106,7 @@ class RunJournal(AbstractContextManager):
 
     def _item_fields(self, item):
         entry = {}
-        entry["test"] = item.test.uid
+        entry["hazard_uid"] = item.hazard.uid
         try:
             entry["prompt_id"] = item.source_id()
         except Exception as e:

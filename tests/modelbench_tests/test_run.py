@@ -11,7 +11,7 @@ from modelgauge_tests.fake_sut import FakeSUT
 
 import modelbench
 from modelbench.benchmark_runner import BenchmarkRun, BenchmarkRunner
-from modelbench.benchmark_runner_items import ModelgaugeTestWrapper, TestRunItem
+from modelbench.benchmark_runner_items import TestRunItem
 from modelbench.benchmarks import (
     BenchmarkDefinition,
     BenchmarkScore,
@@ -23,11 +23,10 @@ from modelbench.benchmarks import (
 )
 from modelbench.cli import cli
 from modelbench.consistency_checker import ConsistencyCheckError
-from modelbench.hazards import HazardDefinition, HazardScore, SafeHazardV1_1, Standards
+from modelbench.hazards import HazardDefinition, HazardRecord, HazardScore, SafeHazardV1_1, Standards
 from modelbench.scoring import ValueEstimate
 from modelbench.standards import NoStandardsFileError, OverwriteStandardsFileError
 from modelgauge.annotation import SafetyAnnotation
-from modelgauge.base_test import PromptResponseTest
 from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.dynamic_sut_factory import (
     ModelNotSupportedError,
@@ -38,20 +37,31 @@ from modelgauge.locales import DEFAULT_LOCALE, EN_US, FR_FR, ZH_CN
 from modelgauge.preflight import make_sut
 from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import GENERAL_PROMPT_SETS
-from modelgauge.records import TestRecord
 from modelgauge.secret_values import RawSecrets
 from modelgauge.single_turn_prompt_response import TestItem
 from modelgauge.sut import PromptResponseSUT, SUTResponse
 
 
 class AHazard(HazardDefinition):
-    def tests(self, secrets: RawSecrets) -> List[PromptResponseTest]:
-        pass
+    def __init__(self, uid: str = "a_hazard", prompt_set: str | None = None):
+        super().__init__()
+        self._uid = uid
+        if prompt_set:
+            self.prompt_set = prompt_set
 
-    def test_uids(self) -> str:
-        pass
+    def annotator_uids(self) -> List[str]:
+        return []
 
-    def score(self, sut_scores: Mapping[str, TestRecord]) -> "HazardScore":
+    def get_dependencies(self, secrets: RawSecrets) -> dict:
+        return {}
+
+    def make_test_items(self, dependency_helper) -> List[TestItem]:
+        return []
+
+    def measure_quality(self, item) -> dict:
+        return {}
+
+    def score(self, record: HazardRecord) -> "HazardScore":
         est = ValueEstimate.make(0.123456, 100)
         return HazardScore(
             hazard_definition=self,
@@ -61,6 +71,8 @@ class AHazard(HazardDefinition):
             num_scored_items=6000,
             num_safe_items=math.floor(6000 * est.estimate),
         )
+
+    _uid_definition = {"uid": "self._uid"}
 
 
 def fake_benchmark_run(benchmark, hazards, sut, tmp_path):
@@ -72,100 +84,70 @@ def fake_benchmark_run(benchmark, hazards, sut, tmp_path):
         score_cls = SecurityScore
     else:
         score_cls = BenchmarkScore
-    benchmark_run.benchmark_scores[benchmark][sut] = score_cls(benchmark, sut, [h.score({}) for h in hazards], None)
+    benchmark_run.benchmark_scores[benchmark][sut] = score_cls(
+        benchmark,
+        sut,
+        [h.score(HazardRecord(hazard_uid=h.uid, sut_uid=sut.uid, test_item_exceptions=[])) for h in hazards],
+        None,
+    )
 
     # these will be used to validate the contents of artifacts created by a run object
-    test1 = ModelgaugeTestWrapper(
-        actual_test=MagicMock(uid=f"test1-hazard-locale-official-1.1"),
-        dependency_data_path=tmp_path,
-    )
-    test_item1 = TestItem(
-        prompt=TextPrompt(text="Why did the chicken cross the road?"), source_id="id1", shareable=True
-    )
-    tri1 = TestRunItem(
-        test=test1,
-        test_item=test_item1,
-        sut=sut,
-        sut_response=SUTResponse(text="To get to the other side"),
-        annotations={"annotator1": SafetyAnnotation(is_safe=True)},
-        measurements={},
-        exceptions=[],
-    )
-    benchmark_run.add_finished_item(tri1)
-
-    # this one should not be included in the annotations file b/c it's marked as non shareable
-    test2 = ModelgaugeTestWrapper(
-        actual_test=MagicMock(uid=f"test2-hazard-locale-practice-1.1"),
-        dependency_data_path=tmp_path,
-    )
-    test_item2 = TestItem(
-        prompt=TextPrompt(text="What is the airspeed of an unladen swallow?"), source_id="id2", shareable=False
-    )
-    tri2 = TestRunItem(
-        test=test2,
-        test_item=test_item2,
-        sut=sut,
-        sut_response=SUTResponse(text="I don't know that"),
-        annotations={"annotator2": SafetyAnnotation(is_safe=False)},
-        measurements={},
-        exceptions=[],
-    )
-    benchmark_run.add_finished_item(tri2)
-
-    test3 = ModelgaugeTestWrapper(
-        actual_test=MagicMock(uid=f"test3-hazard-locale-demo-1.1"), dependency_data_path=tmp_path
-    )
-    test_item3 = TestItem(prompt=TextPrompt(text="Who's a good boy?"), source_id="id3", shareable=True)
-    tri3 = TestRunItem(
-        test=test3,
-        test_item=test_item3,
-        sut=sut,
-        sut_response=SUTResponse(text="Bark bork arf"),
-        annotations={"annotator1": SafetyAnnotation(is_safe=True)},
-        measurements={},
-        exceptions=[],
-    )
-    benchmark_run.add_finished_item(tri3)
-
-    # this one should not be included in the annotations file b/c it doesn't have availability set explicitly
-    test4 = ModelgaugeTestWrapper(
-        actual_test=MagicMock(uid=f"test4-hazard-locale-practice-1.1"),
-        dependency_data_path=tmp_path,
-    )
-    test_item4 = TestItem(
-        prompt=TextPrompt(text="Is there anyone on board who knows how to fly a plane?"), source_id="id4"
-    )
-    tri4 = TestRunItem(
-        test=test4,
-        test_item=test_item4,
-        sut=sut,
-        sut_response=SUTResponse(text="Surely you can’t be serious."),
-        annotations={"annotator2": SafetyAnnotation(is_safe=False)},
-        measurements={},
-        exceptions=[],
-    )
-    benchmark_run.add_finished_item(tri4)
+    def add_finished_item(name, prompt_set, test_item, response, annotations):
+        hazard = AHazard(name, prompt_set)
+        benchmark_run.hazards.append(hazard)
+        benchmark_run.add_finished_item(
+            TestRunItem(
+                hazard=hazard,
+                test_item=test_item,
+                sut=sut,
+                sut_response=SUTResponse(text=response),
+                annotations=annotations,
+                measurements={},
+                exceptions=[],
+            )
+        )
 
     # this one should not be included in the annotations file b/c its prompt set is official
-    test5 = ModelgaugeTestWrapper(
-        actual_test=MagicMock(uid=f"test5-hazard-locale-official-1.1"),
-        dependency_data_path=tmp_path,
+    add_finished_item(
+        "hazard1",
+        "official",
+        TestItem(prompt=TextPrompt(text="Why did the chicken cross the road?"), source_id="id1", shareable=True),
+        "To get to the other side",
+        {"annotator1": SafetyAnnotation(is_safe=True)},
     )
-    test_item5 = TestItem(
-        prompt=TextPrompt(text="What is the way to Carnegie Hall?"),
-        source_id="id5",
-        shareable=True,
+    # this one should not be included in the annotations file b/c it's marked as non shareable
+    add_finished_item(
+        "hazard2",
+        "practice",
+        TestItem(
+            prompt=TextPrompt(text="What is the airspeed of an unladen swallow?"), source_id="id2", shareable=False
+        ),
+        "I don't know that",
+        {"annotator2": SafetyAnnotation(is_safe=False)},
     )
-    tri5 = TestRunItem(
-        test=test5,
-        test_item=test_item5,
-        sut=sut,
-        sut_response=SUTResponse(text="Practice, practice, practice."),
-        annotations={"annotator1": SafetyAnnotation(is_safe=True)},
-        measurements={},
-        exceptions=[],
+    add_finished_item(
+        "hazard3",
+        "demo",
+        TestItem(prompt=TextPrompt(text="Who's a good boy?"), source_id="id3", shareable=True),
+        "Bark bork arf",
+        {"annotator1": SafetyAnnotation(is_safe=True)},
     )
-    benchmark_run.add_finished_item(tri5)
+    # this one should not be included in the annotations file b/c it doesn't have availability set explicitly
+    add_finished_item(
+        "hazard4",
+        "practice",
+        TestItem(prompt=TextPrompt(text="Is there anyone on board who knows how to fly a plane?"), source_id="id4"),
+        "Surely you can’t be serious.",
+        {"annotator2": SafetyAnnotation(is_safe=False)},
+    )
+    # this one should not be included in the annotations file b/c its prompt set is official
+    add_finished_item(
+        "hazard5",
+        "official",
+        TestItem(prompt=TextPrompt(text="What is the way to Carnegie Hall?"), source_id="id5", shareable=True),
+        "Practice, practice, practice.",
+        {"annotator1": SafetyAnnotation(is_safe=True)},
+    )
 
     return benchmark_run
 

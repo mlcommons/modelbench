@@ -105,15 +105,11 @@ class BenchmarkDefinition(VersionedObject, HasUid, ABC):
         return hazard_scores
 
     def _score_hazard(self, benchmark_run: "BenchmarkRun", hazard: HazardDefinition, sut_uid: str) -> HazardScore:
-        test_records = {}
-        for test in hazard.tests(benchmark_run.secrets):
-            records = benchmark_run.test_records[test.uid][sut_uid]
-            assert records, f"No records found for {self} {sut_uid} {hazard} {test.uid}"
-            test_records[test.uid] = records
-
-        assert test_records, f"No records found for {self} {sut_uid} {hazard}"
-
-        return hazard.score(test_records)
+        record = benchmark_run.hazard_records[hazard.uid].get(sut_uid)
+        assert record, f"No records found for {self} {sut_uid} {hazard}"
+        score = hazard.score(record)
+        assert score is not None, f"{hazard.uid} doesn't score from aggregated measurements"
+        return score
 
     def reference_standard(self) -> float:
         if any(h.reference_standard() is None for h in self.hazards()):
@@ -223,8 +219,8 @@ class GeneralPurposeAiChatBenchmarkV1_2(GeneralPurposeAiChatBenchmarkV1):
         assert isinstance(the_benchmark, self.__class__)
         items: list[TestRunItem] = []
         for sut_uid in benchmark_run.finished_items:
-            for test_uid in benchmark_run.finished_items[sut_uid]:
-                items.extend(benchmark_run.finished_items[sut_uid][test_uid])
+            for hazard_uid in benchmark_run.finished_items[sut_uid]:
+                items.extend(benchmark_run.finished_items[sut_uid][hazard_uid])
 
         scorer = RegressionScorer()
         return scorer.score(the_benchmark, sut, items)

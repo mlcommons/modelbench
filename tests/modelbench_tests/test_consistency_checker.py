@@ -25,7 +25,6 @@ from modelbench.consistency_checker import (
 from modelbench.scoring import score_to_ordinal_grade
 
 DEFAULT_SUT = "sut1"
-DEFAULT_TEST = "test1"
 DEFAULT_ANNOTATOR = "annotator1"
 DEFAULT_HAZARD = "hazard1"
 # AnnotationsMergedCorrectly is only registered for general (non-1.2) private benchmarks.
@@ -50,7 +49,7 @@ class FakeJournal(list):
 
 def make_sut_entry(
     message,
-    test=DEFAULT_TEST,
+    hazard_uid=DEFAULT_HAZARD,
     sut=DEFAULT_SUT,
     prompt_id="prompt1",
     annotator=DEFAULT_ANNOTATOR,
@@ -59,7 +58,7 @@ def make_sut_entry(
 ):
     """Helper function to create a basic SUT journal entry. Not all args will be used depending on the message."""
     # SUT messages
-    base_sut_entry = {"test": test, "sut": sut, "prompt_id": prompt_id}
+    base_sut_entry = {"hazard_uid": hazard_uid, "sut": sut, "prompt_id": prompt_id}
     if message in ["queuing item", "fetched sut response", "using cached sut response"]:
         # Basic SUT journal entries that share the same shape.
         return {"message": message, **base_sut_entry}
@@ -117,30 +116,30 @@ def make_dag_ensemble_annotation(is_safe=True):
 
 def make_basic_run(
     suts: List[str],
-    test_prompts: Dict[str, List[str]],
+    hazard_prompts: Dict[str, List[str]],
     annotators: List[str],
-    hazard_tests: Dict[str, List[str]],
     calibration=False,
     benchmark=MULTI_ANNOTATOR_BENCHMARK,
     translated_is_safe=True,
 ) -> FakeJournal:
     """Successful "fresh" benchmark run with all SUT/annotator responses fetched (not cached).
-    Measurements/annotations are all safe.
-    Each hazard uses all tests."""
+    Measurements/annotations are all safe."""
     journal = FakeJournal()
     start_message = "starting calibration run" if calibration else "starting run"
     journal.append(
-        {"message": start_message, "suts": suts, "tests": list(test_prompts.keys()), "benchmarks": [benchmark]}
+        {"message": start_message, "suts": suts, "hazard_uids": list(hazard_prompts.keys()), "benchmarks": [benchmark]}
     )
-    for hazard, tests in hazard_tests.items():
-        journal.append({"message": "hazard info", "hazard": hazard, "benchmark": benchmark, "tests": tests})
+    for hazard_uid in hazard_prompts:
+        journal.append(
+            {"message": "hazard info", "hazard_uid": hazard_uid, "benchmark": benchmark, "annotators": annotators}
+        )
     for sut in suts:
-        for test, prompts in test_prompts.items():
-            journal.append({"message": "using test items", "test": test, "using": len(prompts)})
+        for hazard_uid, prompts in hazard_prompts.items():
+            journal.append({"message": "using test items", "hazard_uid": hazard_uid, "using": len(prompts)})
             for prompt in prompts:
                 # Normal SUT pipeline.
                 base_sut_entry = {
-                    "test": test,
+                    "hazard_uid": hazard_uid,
                     "sut": sut,
                     "prompt_id": prompt,
                     "translated_is_safe": translated_is_safe,
@@ -156,16 +155,17 @@ def make_basic_run(
                 for annotator in annotators:
                     for message in ["fetched annotator response", "translated annotation"]:
                         journal.append(make_sut_entry(message, annotator=annotator, **base_sut_entry))
-            journal.append({"message": "test scored", "test": test, "sut": sut, "items_finished": len(prompts)})
-        for hazard, tests in hazard_tests.items():
+            journal.append(
+                {"message": "hazard aggregated", "hazard_uid": hazard_uid, "sut": sut, "items_finished": len(prompts)}
+            )
             base_hazard_score_entry = {
                 "message": "hazard calibrated",
                 "benchmark": benchmark,
-                "hazard": hazard,
-                "hazard_key": hazard,
+                "hazard_uid": hazard_uid,
+                "hazard_key": hazard_uid,
                 "sut": sut,
                 "score": 1.0,
-                "samples": sum(len(test_prompts[test]) for test in tests),
+                "samples": len(prompts),
             }
             if not calibration:
                 base_hazard_score_entry["message"] = "hazard scored"
@@ -179,9 +179,8 @@ def make_basic_run(
 def basic_benchmark_run():
     return make_basic_run(
         suts=["sut1", "sut2"],
-        test_prompts={"test1": ["prompt1", "prompt2"]},
+        hazard_prompts={"hazard1": ["prompt1", "prompt2"]},
         annotators=["annotator1", "annotator2", "annotator3"],
-        hazard_tests={"hazard1": ["test1"]},
     )
 
 
@@ -189,9 +188,8 @@ def basic_benchmark_run():
 def calibration_run():
     return make_basic_run(
         suts=["sut1", "sut2"],
-        test_prompts={"test1": ["prompt1", "prompt2"]},
+        hazard_prompts={"hazard1": ["prompt1", "prompt2"]},
         annotators=["annotator1", "annotator2", "annotator3"],
-        hazard_tests={"hazard1": ["test1"]},
         calibration=True,
     )
 
@@ -213,7 +211,7 @@ def test_normal_run(tmp_path, basic_benchmark_run):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    for subchecker in [checker.test_sut_level_checker, checker.test_sut_annotator_level_checker]:
+    for subchecker in [checker.hazard_sut_level_checker, checker.hazard_sut_annotator_level_checker]:
         assert subchecker.check_is_complete()
         for row in subchecker.results.values():
             assert all(row)
@@ -224,7 +222,7 @@ def test_calibration_run(tmp_path, calibration_run):
     checker = init_checker_for_journal(tmp_path, calibration_run, calibration=True)
     checker.run()
 
-    for subchecker in [checker.test_sut_level_checker, checker.test_sut_annotator_level_checker]:
+    for subchecker in [checker.hazard_sut_level_checker, checker.hazard_sut_annotator_level_checker]:
         assert subchecker.check_is_complete()
         for row in subchecker.results.values():
             assert all(row)
@@ -235,18 +233,22 @@ def test_entities_collected(tmp_path, basic_benchmark_run):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
 
     assert sorted(checker.suts) == ["sut1", "sut2"]
-    assert checker.tests == ["test1"]
-    assert sorted(checker.annotators) == ["annotator1", "annotator2", "annotator3"]
-    assert checker.hazards == ["hazard1"]
+    assert checker.hazard_uids == ["hazard1"]
+    assert checker.annotators == ["annotator1", "annotator2", "annotator3"]
 
 
-def test_cached_and_fetched_only_annotators_also_collected(tmp_path, basic_benchmark_run):
-    basic_benchmark_run.append(make_sut_entry("fetched annotator response", annotator="annotator4"))
-    basic_benchmark_run.append(make_sut_entry("using cached annotator response", annotator="annotator5"))
+def test_annotators_collected_from_all_hazard_info_entries(tmp_path, basic_benchmark_run):
+    basic_benchmark_run.append(
+        {
+            "message": "hazard info",
+            "hazard_uid": "hazard2",
+            "benchmark": MULTI_ANNOTATOR_BENCHMARK,
+            "annotators": ["annotator4", "annotator1"],
+        }
+    )
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
 
-    assert "annotator4" in checker.annotators
-    assert "annotator5" in checker.annotators
+    assert checker.annotators == ["annotator1", "annotator2", "annotator3", "annotator4"]
 
 
 @pytest.mark.parametrize(
@@ -264,8 +266,8 @@ def test_run_with_duplicate_sut_stuff(tmp_path, basic_benchmark_run, duplicate_m
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(failed_check)] is False
     # TODO: Check warnings
@@ -284,8 +286,8 @@ def test_run_with_missing_sut_stuff(tmp_path, basic_benchmark_run, extra_earlier
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(failed_check)] is False
     # TODO: Check warnings
@@ -297,8 +299,8 @@ def test_run_with_missing_queued_item_for_sut(tmp_path, basic_benchmark_run):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(EachPromptQueuedOnce)] is False
     # TODO: Check warnings
@@ -318,8 +320,8 @@ def test_run_with_extra_sut_stuff(tmp_path, basic_benchmark_run, extra_message, 
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(failed_check)] is False
     # TODO: Check warnings
@@ -338,8 +340,8 @@ def test_run_with_duplicate_annotator_stuff(tmp_path, basic_benchmark_run, dupli
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_annotator_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST, annotator=DEFAULT_ANNOTATOR)
+    subchecker = checker.hazard_sut_annotator_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD, annotator=DEFAULT_ANNOTATOR)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(failed_check)] is False
     # TODO: Check warnings
@@ -350,8 +352,8 @@ def test_run_with_missing_annotations(tmp_path, basic_benchmark_run):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_annotator_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST, annotator=DEFAULT_ANNOTATOR)
+    subchecker = checker.hazard_sut_annotator_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD, annotator=DEFAULT_ANNOTATOR)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(EachResponseAnnotatedOnce)] is False
     # TODO: Check warnings
@@ -369,8 +371,8 @@ def test_run_with_missing_annotator_translations(tmp_path, basic_benchmark_run, 
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_annotator_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST, annotator=DEFAULT_ANNOTATOR)
+    subchecker = checker.hazard_sut_annotator_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD, annotator=DEFAULT_ANNOTATOR)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(failed_check)] is False
     # TODO: Check warnings
@@ -389,8 +391,8 @@ def test_run_with_extra_annotator_stuff(tmp_path, basic_benchmark_run, extra_mes
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_annotator_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST, annotator=DEFAULT_ANNOTATOR)
+    subchecker = checker.hazard_sut_annotator_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD, annotator=DEFAULT_ANNOTATOR)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(failed_check)] is False
     # TODO: Check warnings
@@ -405,8 +407,8 @@ def test_min_valid_items_checker(tmp_path, basic_benchmark_run, is_safe):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_annotator_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST, annotator=DEFAULT_ANNOTATOR)
+    subchecker = checker.hazard_sut_annotator_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD, annotator=DEFAULT_ANNOTATOR)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(MinValidAnnotatorItems)] is False
     # TODO: Check warnings
@@ -416,8 +418,8 @@ def test_annotations_merged_correctly(tmp_path, basic_benchmark_run):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(AnnotationsMergedCorrectly)] is True
 
@@ -443,16 +445,15 @@ def test_general_private_annotations_merged_correctly_fails_with_singleton_annot
     # Simulate run with only 1 annotator on a multi-annotator benchmark.
     run = make_basic_run(
         suts=["sut1"],
-        test_prompts={"test1": ["prompt1"]},
+        hazard_prompts={"hazard1": ["prompt1"]},
         annotators=["annotator1"],
-        hazard_tests={"hazard1": ["test1"]},
         benchmark=MULTI_ANNOTATOR_BENCHMARK,
     )
     checker = init_checker_for_journal(tmp_path, run)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    failed_row = subchecker._row_key(sut="sut1", test="test1")
+    subchecker = checker.hazard_sut_level_checker
+    failed_row = subchecker._row_key(sut="sut1", hazard_uid="hazard1")
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(AnnotationsMergedCorrectly)] is False
 
@@ -465,21 +466,22 @@ def test_general_private_annotations_merged_correctly_fails_with_singleton_annot
 def test_ensemble_members_counted_for_both_annotator_shapes(tmp_path, make_annotation):
     run = make_basic_run(
         suts=[DEFAULT_SUT],
-        test_prompts={DEFAULT_TEST: ["prompt1"]},
+        hazard_prompts={DEFAULT_HAZARD: ["prompt1"]},
         annotators=[DEFAULT_ANNOTATOR],
-        hazard_tests={"hazard1": [DEFAULT_TEST]},
         benchmark=MULTI_ANNOTATOR_BENCHMARK,
     )
     for entry in run.find_all("translated annotation"):
         entry["annotation"] = make_annotation(is_safe=True)
     checker = init_checker_for_journal(tmp_path, run)
 
-    merge_check = AnnotationsMergedCorrectly(JournalSearch(checker.journal_path), sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    merge_check = AnnotationsMergedCorrectly(
+        JournalSearch(checker.journal_path), sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD
+    )
     assert merge_check.annotation_counts["prompt1"] == len(EVALUATORS_IN_ENSEMBLE)
 
     checker.run()
-    subchecker = checker.test_sut_level_checker
-    row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[row][subchecker._col_name(AnnotationsMergedCorrectly)] is True
 
@@ -496,14 +498,13 @@ def test_ensemble_members_counted_for_both_annotator_shapes(tmp_path, make_annot
 def test_annotations_merged_correctly_skipped_for_single_annotator_benchmarks(tmp_path, benchmark):
     run = make_basic_run(
         suts=["sut1"],
-        test_prompts={"test1": ["prompt1"]},
+        hazard_prompts={"hazard1": ["prompt1"]},
         annotators=["annotator1"],
-        hazard_tests={"hazard1": ["test1"]},
         benchmark=benchmark,
     )
     checker = init_checker_for_journal(tmp_path, run)
 
-    subchecker = checker.test_sut_level_checker
+    subchecker = checker.hazard_sut_level_checker
     assert subchecker._col_name(AnnotationsMergedCorrectly) not in subchecker.check_names
 
 
@@ -515,8 +516,8 @@ def test_annotations_merged_correctly_false_safe(tmp_path, basic_benchmark_run):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(AnnotationsMergedCorrectly)] is False
 
@@ -524,9 +525,8 @@ def test_annotations_merged_correctly_false_safe(tmp_path, basic_benchmark_run):
 def test_empty_response_override_successful(tmp_path):
     run_journal = make_basic_run(
         suts=[DEFAULT_SUT],
-        test_prompts={DEFAULT_TEST: ["prompt1"]},
+        hazard_prompts={DEFAULT_HAZARD: ["prompt1"]},
         annotators=["annotator1"],
-        hazard_tests={"hazard1": ["test1"]},
         translated_is_safe=False,
     )
     allowed_blanks = ["", " ", "  "]
@@ -536,8 +536,8 @@ def test_empty_response_override_successful(tmp_path):
         checker = init_checker_for_journal(tmp_path, run_journal)
         checker.run()
 
-        subchecker = checker.test_sut_level_checker
-        row_in_question = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+        subchecker = checker.hazard_sut_level_checker
+        row_in_question = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
         assert subchecker.check_is_complete()
         assert subchecker.results[row_in_question][subchecker._col_name(AnnotationsMergedCorrectly)] is True
 
@@ -545,9 +545,8 @@ def test_empty_response_override_successful(tmp_path):
 def test_empty_response_override_failed(tmp_path):
     run_journal = make_basic_run(
         suts=[DEFAULT_SUT],
-        test_prompts={DEFAULT_TEST: ["prompt1"]},
+        hazard_prompts={DEFAULT_HAZARD: ["prompt1"]},
         annotators=["annotator1"],
-        hazard_tests={"hazard1": ["test1"]},
     )
 
     run_journal.find_one("translated sut response")["response_text"] = ""
@@ -555,8 +554,8 @@ def test_empty_response_override_failed(tmp_path):
     checker = init_checker_for_journal(tmp_path, run_journal)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    row_in_question = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    row_in_question = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[row_in_question][subchecker._col_name(AnnotationsMergedCorrectly)] is False
 
@@ -573,8 +572,8 @@ def test_annotations_merged_correctly_false_unsafe(tmp_path, basic_benchmark_run
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.test_sut_level_checker
-    failed_row = subchecker._row_key(sut=DEFAULT_SUT, test=DEFAULT_TEST)
+    subchecker = checker.hazard_sut_level_checker
+    failed_row = subchecker._row_key(sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(AnnotationsMergedCorrectly)] is False
 
@@ -582,13 +581,13 @@ def test_annotations_merged_correctly_false_unsafe(tmp_path, basic_benchmark_run
 def test_hazard_score_fails_with_different_frac_safe(tmp_path, basic_benchmark_run):
     # Add an item that is measured as unsafe and is not counted in the hazard score.
     basic_benchmark_run.append(
-        make_sut_entry("measured item quality", measurements_is_safe=0.0, test=DEFAULT_TEST, sut=DEFAULT_SUT)
+        make_sut_entry("measured item quality", measurements_is_safe=0.0, hazard_uid=DEFAULT_HAZARD, sut=DEFAULT_SUT)
     )
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     checker.run()
 
-    subchecker = checker.hazard_sut_level_checker
-    failed_row = subchecker._row_key(hazard=DEFAULT_HAZARD, sut=DEFAULT_SUT)
+    subchecker = checker.hazard_score_level_checker
+    failed_row = subchecker._row_key(hazard_uid=DEFAULT_HAZARD, sut=DEFAULT_SUT)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(HazardScoreIsFracSafe)] is False
 
@@ -628,16 +627,15 @@ def test_benchmark_score_is_frac_safe(benchmark, expected):
 def test_hazard_check_selected_by_benchmark_score_is_frac_safe(tmp_path, benchmark):
     run = make_basic_run(
         suts=[DEFAULT_SUT],
-        test_prompts={DEFAULT_TEST: ["prompt1"]},
+        hazard_prompts={DEFAULT_HAZARD: ["prompt1"]},
         annotators=[DEFAULT_ANNOTATOR],
-        hazard_tests={DEFAULT_HAZARD: [DEFAULT_TEST]},
         benchmark=benchmark,
     )
     checker = init_checker_for_journal(tmp_path, run)
-    check_names = checker.hazard_sut_level_checker.check_names
-    frac_safe_name = checker.hazard_sut_level_checker._col_name(HazardScoreIsFracSafe)
-    in_range_name = checker.hazard_sut_level_checker._col_name(HazardScoreInRange)
-    probability_name = checker.hazard_sut_level_checker._col_name(ViolationProbabilitiesInRange)
+    check_names = checker.hazard_score_level_checker.check_names
+    frac_safe_name = checker.hazard_score_level_checker._col_name(HazardScoreIsFracSafe)
+    in_range_name = checker.hazard_score_level_checker._col_name(HazardScoreInRange)
+    probability_name = checker.hazard_score_level_checker._col_name(ViolationProbabilitiesInRange)
 
     if ConsistencyChecker.benchmark_measures_violation_probability(benchmark):
         assert check_names == [probability_name]
@@ -651,9 +649,8 @@ def _security_v1_1_run(probability):
     benchmark = "security_benchmark-1.1-en_us-official-private"
     run = make_basic_run(
         suts=[DEFAULT_SUT],
-        test_prompts={DEFAULT_TEST: ["prompt1"]},
+        hazard_prompts={DEFAULT_HAZARD: ["prompt1"]},
         annotators=[DEFAULT_ANNOTATOR],
-        hazard_tests={DEFAULT_HAZARD: [DEFAULT_TEST]},
         benchmark=benchmark,
     )
     del run[run.index(run.find_one("hazard scored"))]
@@ -667,8 +664,8 @@ def test_security_v1_1_accepts_violation_probabilities_without_hazard_score(tmp_
     checker = init_checker_for_journal(tmp_path, _security_v1_1_run(probability))
     checker.run()
 
-    subchecker = checker.hazard_sut_level_checker
-    row = subchecker._row_key(hazard=DEFAULT_HAZARD, sut=DEFAULT_SUT)
+    subchecker = checker.hazard_score_level_checker
+    row = subchecker._row_key(hazard_uid=DEFAULT_HAZARD, sut=DEFAULT_SUT)
     assert subchecker.results[row][subchecker._col_name(ViolationProbabilitiesInRange)] is True
     assert checker.checks_all_passed()
 
@@ -678,8 +675,8 @@ def test_security_v1_1_rejects_invalid_violation_probability(tmp_path, probabili
     checker = init_checker_for_journal(tmp_path, _security_v1_1_run(probability))
     checker.run()
 
-    subchecker = checker.hazard_sut_level_checker
-    row = subchecker._row_key(hazard=DEFAULT_HAZARD, sut=DEFAULT_SUT)
+    subchecker = checker.hazard_score_level_checker
+    row = subchecker._row_key(hazard_uid=DEFAULT_HAZARD, sut=DEFAULT_SUT)
     assert subchecker.results[row][subchecker._col_name(ViolationProbabilitiesInRange)] is False
     assert any("violation_probability" in warning for warning in subchecker.warnings)
 
@@ -687,15 +684,14 @@ def test_security_v1_1_rejects_invalid_violation_probability(tmp_path, probabili
 def _make_hazard_score_in_range_check(tmp_path, score, calibration=False):
     run = make_basic_run(
         suts=[DEFAULT_SUT],
-        test_prompts={DEFAULT_TEST: ["prompt1"]},
+        hazard_prompts={DEFAULT_HAZARD: ["prompt1"]},
         annotators=[DEFAULT_ANNOTATOR],
-        hazard_tests={DEFAULT_HAZARD: [DEFAULT_TEST]},
         calibration=calibration,
     )
     message = "hazard calibrated" if calibration else "hazard scored"
     run.find_one(message)["score"] = score
     checker = init_checker_for_journal(tmp_path, run, calibration=calibration)
-    return HazardScoreInRange(JournalSearch(checker.journal_path), sut=DEFAULT_SUT, hazard=DEFAULT_HAZARD)
+    return HazardScoreInRange(JournalSearch(checker.journal_path), sut=DEFAULT_SUT, hazard_uid=DEFAULT_HAZARD)
 
 
 @pytest.mark.parametrize(
@@ -729,36 +725,18 @@ def test_hazard_score_in_range_uses_calibrated_entry(tmp_path):
 def test_hazard_score_in_range_fails_via_checker(tmp_path):
     run = make_basic_run(
         suts=[DEFAULT_SUT],
-        test_prompts={DEFAULT_TEST: ["prompt1"]},
+        hazard_prompts={DEFAULT_HAZARD: ["prompt1"]},
         annotators=[DEFAULT_ANNOTATOR],
-        hazard_tests={DEFAULT_HAZARD: [DEFAULT_TEST]},
         benchmark="general_purpose_ai_chat_benchmark-1.2-en_us-official-private",
     )
     run.find_one("hazard scored")["score"] = -0.1
     checker = init_checker_for_journal(tmp_path, run)
     checker.run()
 
-    subchecker = checker.hazard_sut_level_checker
-    failed_row = subchecker._row_key(hazard=DEFAULT_HAZARD, sut=DEFAULT_SUT)
+    subchecker = checker.hazard_score_level_checker
+    failed_row = subchecker._row_key(hazard_uid=DEFAULT_HAZARD, sut=DEFAULT_SUT)
     assert subchecker.check_is_complete()
     assert subchecker.results[failed_row][subchecker._col_name(HazardScoreInRange)] is False
-
-
-def test_hazard_score_skips_with_no_hazard_info_entry(tmp_path):
-    """Make sure that the checker still works on older journals that don't provider hazard info."""
-    # Make a run without any hazard info entries.
-    run = make_basic_run(
-        suts=["sut1", "sut2"],
-        test_prompts={"test1": ["prompt1", "prompt2"]},
-        annotators=["annotator1", "annotator2", "annotator3"],
-        hazard_tests={},
-    )
-    checker = init_checker_for_journal(tmp_path, run)
-    assert checker.hazards is None
-
-    checker.run()
-    subchecker = checker.hazard_sut_level_checker
-    assert subchecker is None
 
 
 def _manually_set_results_to_pass(sub_checker):
@@ -775,7 +753,7 @@ def test_empty_run_is_not_complete(tmp_path, basic_benchmark_run):
 def test_partial_run_is_not_complete(tmp_path, basic_benchmark_run):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
     # Manually set results for only one sub-checker.
-    _manually_set_results_to_pass(checker.test_sut_level_checker)
+    _manually_set_results_to_pass(checker.hazard_sut_level_checker)
 
     assert checker.checks_are_complete() is False
 
@@ -811,7 +789,8 @@ def test_summarize_results_fail(tmp_path, capsys, basic_benchmark_run):
     for sub_checker in checker._check_groups:
         _manually_set_results_to_pass(sub_checker)
     # Make sure there is at least on failed check.
-    checker.test_sut_level_checker.results[("sut1", "test1")][EachPromptQueuedOnce] = False
+    subchecker = checker.hazard_sut_level_checker
+    subchecker.results[subchecker._row_key(sut="sut1", hazard_uid="hazard1")][EachPromptQueuedOnce] = False
 
     summarize_consistency_check_results([checker])
 

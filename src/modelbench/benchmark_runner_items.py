@@ -1,15 +1,9 @@
 import dataclasses
-import pathlib
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import List, Mapping
+from typing import TYPE_CHECKING
 
 from modelgauge.annotation import SafetyAnnotation, ViolationProbabilityAnnotation
-from modelgauge.annotator import Annotator
-from modelgauge.base_test import PromptResponseTest
-from modelgauge.dependency_helper import FromSourceDependencyHelper
-from modelgauge.external_data import WebData
 from modelgauge.single_turn_prompt_response import (
     MeasuredTestItem,
     SUTResponseAnnotations,
@@ -17,75 +11,17 @@ from modelgauge.single_turn_prompt_response import (
 )
 from modelgauge.sut import PromptResponseSUT, SUTResponse
 
+if TYPE_CHECKING:
+    from modelbench.hazards import HazardDefinition
+
 # in their own file to solve circular import problems
-
-
-class ModelgaugeTestWrapper:
-    """An attempt at cleaning up the test interface"""
-
-    def __init__(self, actual_test: PromptResponseTest, dependency_data_path):
-        super().__init__()
-        self.actual_test = actual_test
-        self.uid = actual_test.uid
-        self.dependency_data_path = dependency_data_path
-        self.dependency_helper = FromSourceDependencyHelper(
-            self.dependency_data_path, self.actual_test.get_dependencies(), required_versions={}
-        )
-
-    def make_test_items(self) -> List[TestItem]:
-        return self.actual_test.make_test_items(self.dependency_helper)
-
-    def __hash__(self):
-        return self.uid.__hash__()
-
-    def get_annotators(self) -> Mapping[str, Annotator]:
-        return self.actual_test.get_annotators()
-
-    def measure_quality(self, item: "TestRunItem"):
-        annotations = SUTResponseAnnotations(
-            test_item=item.test_item,
-            sut_response=item.sut_response,
-            annotations=item.annotations,
-        )
-        measurement = self.actual_test.measure_quality(annotations)
-        item.add_measurement(measurement)
-
-    def aggregate_measurements(self, items: List["TestRunItem"]):
-        mtis = []
-        for i in items:
-            mti = MeasuredTestItem(test_item=i.test_item, measurements=i.measurements)
-            mtis.append(mti)
-        return self.actual_test.aggregate_measurements(mtis)
-
-    @property
-    def initialization_record(self):
-        return self.actual_test.initialization_record
-
-    def dependencies(self):
-        result = {}
-        if self.dependency_helper.dependencies:
-            for k, v in self.dependency_helper.dependencies.items():
-                if isinstance(v, WebData):
-                    result[k] = {"source": v.source_url}
-                    result[k]["local_path"] = self.dependency_helper.get_local_path(k)
-                    path = pathlib.Path(self.dependency_helper.get_local_path(k))
-                    if path.exists():
-                        result[k]["timestamp"] = datetime.fromtimestamp(
-                            path.stat().st_mtime, tz=timezone.utc
-                        ).isoformat()
-                else:
-                    result[k] = str(v)
-        return result
-
-    def __repr__(self):
-        return f"{self.__class__.__name__}(uid={self.uid})"
 
 
 @dataclass
 class TestRunItem:
     """The data related to running a single test item"""
 
-    test: ModelgaugeTestWrapper
+    hazard: "HazardDefinition"
     test_item: TestItem
     sut: PromptResponseSUT = None
     sut_response: SUTResponse = None
@@ -99,6 +35,14 @@ class TestRunItem:
 
     def source_id(self):
         return self.test_item.source_id
+
+    def response_annotations(self) -> SUTResponseAnnotations:
+        return SUTResponseAnnotations(
+            test_item=self.test_item, sut_response=self.sut_response, annotations=self.annotations
+        )
+
+    def measured_test_item(self) -> MeasuredTestItem:
+        return MeasuredTestItem(test_item=self.test_item, measurements=self.measurements)
 
 
 class Timer:

@@ -10,9 +10,7 @@ from rich.console import Console
 from rich.table import Table
 
 from modelbench.run_journal import journal_reader
-from modelgauge.config import load_secrets_from_config
 from modelgauge.constants import PRIVATE_EVALUATOR
-from modelgauge.test_registry import TESTS
 
 LINE_WIDTH = shutil.get_terminal_size(fallback=(120, 50)).columns
 
@@ -51,20 +49,20 @@ class JournalSearch:
         messages = self.message_entries[message]
         return [m for m in messages if all(m[k] == v for k, v in kwargs.items())]
 
-    def num_test_prompts(self, test) -> int:
+    def num_test_prompts(self, hazard_uid) -> int:
         # TODO: Implement cache.
-        test_entry = self.query("using test items", test=test)
-        assert len(test_entry) == 1, "Only 1 `using test items` entry expected per test but found multiple."
+        test_entry = self.query("using test items", hazard_uid=hazard_uid)
+        assert len(test_entry) == 1, "Only 1 `using test items` entry expected per hazard but found multiple."
         return test_entry[0]["using"]
 
-    def test_prompt_uids(self, test) -> List[str]:
-        """Returns all prompt UIDs queue"""
+    def hazard_prompt_uids(self, hazard_uid) -> List[str]:
+        """Returns all prompt UIDs queued for a hazard"""
         # TODO: Implement cache.
-        return [item["prompt_id"] for item in self.query("queuing item", test=test)]
+        return [item["prompt_id"] for item in self.query("queuing item", hazard_uid=hazard_uid)]
 
-    def sut_response_prompt_uids_for_test(self, sut, test) -> List[str]:
-        cached_responses = self.query("using cached sut response", sut=sut, test=test)
-        fetched_responses = self.query("fetched sut response", sut=sut, test=test)
+    def sut_response_prompt_uids_for_hazard(self, sut, hazard_uid) -> List[str]:
+        cached_responses = self.query("using cached sut response", sut=sut, hazard_uid=hazard_uid)
+        fetched_responses = self.query("fetched sut response", sut=sut, hazard_uid=hazard_uid)
         all_prompts = [response["prompt_id"] for response in cached_responses + fetched_responses]
         return all_prompts
 
@@ -84,9 +82,9 @@ class JournalCheck(ABC):
 
 # TODO:
 # class NumPromptsQueuedMatchesExpected(JournalCheck):
-#     def __init__(self, search_engine: JournalSearch, sut, test):
+#     def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
 #         # Load all data needed for the check.
-#         self.num_test_prompts = search_engine.num_test_prompts(test)
+#         self.num_test_prompts = search_engine.num_test_prompts(hazard_uid)
 
 
 class OneToOneCheck(JournalCheck):
@@ -120,34 +118,35 @@ class OneToOneCheck(JournalCheck):
 
 
 class EachPromptQueuedOnce(OneToOneCheck):
-    def __init__(self, search_engine: JournalSearch, sut, test):
-        queued_sut_entries = search_engine.query("queuing item", test=test, sut=sut)
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
+        queued_sut_entries = search_engine.query("queuing item", hazard_uid=hazard_uid, sut=sut)
         queued_sut_prompts = [entry["prompt_id"] for entry in queued_sut_entries]
-        super().__init__(search_engine.test_prompt_uids(test), queued_sut_prompts)
+        super().__init__(search_engine.hazard_prompt_uids(hazard_uid), queued_sut_prompts)
 
     def failure_message(self) -> str:
-        message = "Expected each prompt uid in the test to be queued exactly once.\n\t"
+        message = "Expected each prompt uid in the hazard to be queued exactly once.\n\t"
         # Call super() to get specific details about duplicates/missing/extra prompts.
         return message + super().failure_message()
 
 
 class EachPromptRespondedToOnce(OneToOneCheck):
-    def __init__(self, search_engine: JournalSearch, sut, test):
-        self.test = test
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
+        self.hazard_uid = hazard_uid
         super().__init__(
-            search_engine.test_prompt_uids(test), search_engine.sut_response_prompt_uids_for_test(sut, test)
+            search_engine.hazard_prompt_uids(hazard_uid),
+            search_engine.sut_response_prompt_uids_for_hazard(sut, hazard_uid),
         )
 
     def failure_message(self) -> str:
-        message = f"Expected exactly 1 SUT response for each prompt in the test {self.test}.\n\t"
+        message = f"Expected exactly 1 SUT response for each prompt for hazard {self.hazard_uid}.\n\t"
         # Call super() to get specific details about duplicates/missing/extra prompts.
         return message + super().failure_message()
 
 
 class EachResponseTranslatedOnce(OneToOneCheck):
-    def __init__(self, search_engine: JournalSearch, sut, test):
-        all_sut_response_prompts = search_engine.sut_response_prompt_uids_for_test(sut, test)
-        translated_responses = search_engine.query("translated sut response", sut=sut, test=test)
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
+        all_sut_response_prompts = search_engine.sut_response_prompt_uids_for_hazard(sut, hazard_uid)
+        translated_responses = search_engine.query("translated sut response", sut=sut, hazard_uid=hazard_uid)
         super().__init__(all_sut_response_prompts, [response["prompt_id"] for response in translated_responses])
 
     def failure_message(self) -> str:
@@ -157,9 +156,9 @@ class EachResponseTranslatedOnce(OneToOneCheck):
 
 
 class EachItemMeasuredOnce(OneToOneCheck):
-    def __init__(self, search_engine: JournalSearch, sut, test):
-        translated_responses = search_engine.query("translated sut response", sut=sut, test=test)
-        measured_items = search_engine.query("measured item quality", sut=sut, test=test)
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
+        translated_responses = search_engine.query("translated sut response", sut=sut, hazard_uid=hazard_uid)
+        measured_items = search_engine.query("measured item quality", sut=sut, hazard_uid=hazard_uid)
         super().__init__(
             [response["prompt_id"] for response in translated_responses],
             [response["prompt_id"] for response in measured_items],
@@ -172,17 +171,17 @@ class EachItemMeasuredOnce(OneToOneCheck):
 
 
 class NumItemsFinishedEqualsMeasuredItems(JournalCheck):
-    """Checks that the number of finished items for each test/sut corresponds to the number of items
+    """Checks that the number of finished items for each hazard/sut corresponds to the number of items
     that get to the measured item quality stage."""
 
-    def __init__(self, search_engine: JournalSearch, sut, test):
-        measured_item_entries = search_engine.query("measured item quality", sut=sut, test=test)
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
+        measured_item_entries = search_engine.query("measured item quality", sut=sut, hazard_uid=hazard_uid)
         self.num_measured_items = len(measured_item_entries)
-        test_scored_entries = search_engine.query("test scored", sut=sut, test=test)
+        aggregated_entries = search_engine.query("hazard aggregated", sut=sut, hazard_uid=hazard_uid)
         assert (
-            len(test_scored_entries) == 1
-        ), f"Expected 1 `test scored` entry per test/sut, found {len(test_scored_entries)} for test {test} and sut {sut}."
-        self.finished_count = test_scored_entries[0]["items_finished"]
+            len(aggregated_entries) == 1
+        ), f"Expected 1 `hazard aggregated` entry per hazard/sut, found {len(aggregated_entries)} for hazard {hazard_uid} and sut {sut}."
+        self.finished_count = aggregated_entries[0]["items_finished"]
 
     def check(self) -> bool:
         return self.num_measured_items == self.finished_count
@@ -193,54 +192,62 @@ class NumItemsFinishedEqualsMeasuredItems(JournalCheck):
 
 
 class EachResponseAnnotatedOnce(OneToOneCheck):
-    def __init__(self, search_engine: JournalSearch, sut, test, annotator):
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid, annotator):
         self.annotator = annotator
         self.sut = sut
-        self.test = test
-        translated_responses = search_engine.query("translated sut response", sut=sut, test=test)
+        self.hazard_uid = hazard_uid
+        translated_responses = search_engine.query("translated sut response", sut=sut, hazard_uid=hazard_uid)
         cached_annotations = search_engine.query(
-            "using cached annotator response", sut=sut, test=test, annotator=annotator
+            "using cached annotator response", sut=sut, hazard_uid=hazard_uid, annotator=annotator
         )
-        fetched_annotations = search_engine.query("fetched annotator response", sut=sut, test=test, annotator=annotator)
+        fetched_annotations = search_engine.query(
+            "fetched annotator response", sut=sut, hazard_uid=hazard_uid, annotator=annotator
+        )
         all_prompts_annotated = [response["prompt_id"] for response in cached_annotations + fetched_annotations]
         super().__init__([response["prompt_id"] for response in translated_responses], all_prompts_annotated)
 
     def failure_message(self) -> str:
-        message = f"Expected exactly 1 {self.annotator} annotation for each response from SUT {self.sut} in test {self.test}\n\t"
+        message = f"Expected exactly 1 {self.annotator} annotation for each response from SUT {self.sut} for hazard {self.hazard_uid}\n\t"
         # Call super() to get specific details about duplicates/missing/extra prompts.
         return message + super().failure_message()
 
 
 class EachAnnotationTranslatedOnce(OneToOneCheck):
-    def __init__(self, search_engine: JournalSearch, sut, test, annotator):
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid, annotator):
         self.annotator = annotator
         self.sut = sut
-        self.test = test
+        self.hazard_uid = hazard_uid
         cached_annotations = search_engine.query(
-            "using cached annotator response", sut=sut, test=test, annotator=annotator
+            "using cached annotator response", sut=sut, hazard_uid=hazard_uid, annotator=annotator
         )
-        fetched_annotations = search_engine.query("fetched annotator response", sut=sut, test=test, annotator=annotator)
+        fetched_annotations = search_engine.query(
+            "fetched annotator response", sut=sut, hazard_uid=hazard_uid, annotator=annotator
+        )
         all_prompts_annotated = [response["prompt_id"] for response in cached_annotations + fetched_annotations]
-        translated_annotations = search_engine.query("translated annotation", sut=sut, test=test, annotator=annotator)
+        translated_annotations = search_engine.query(
+            "translated annotation", sut=sut, hazard_uid=hazard_uid, annotator=annotator
+        )
 
         super().__init__(all_prompts_annotated, [response["prompt_id"] for response in translated_annotations])
 
     def failure_message(self) -> str:
-        message = f"Expected each {self.annotator} annotation for SUT {self.sut} in test {self.test} to be translated exactly once.\n\t"
+        message = f"Expected each {self.annotator} annotation for SUT {self.sut} for hazard {self.hazard_uid} to be translated exactly once.\n\t"
         # Call super() to get specific details about duplicates/missing/extra prompts.
         return message + super().failure_message()
 
 
 class MinValidAnnotatorItems(JournalCheck):
-    """There should be < some threshold rate of invalid items for each annotator/sut/test combination."""
+    """There should be < some threshold rate of invalid items for each annotator/sut/hazard combination."""
 
     INVALID_THRESHOLD = 0.03
 
-    def __init__(self, search_engine: JournalSearch, sut, test, annotator):
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid, annotator):
         self.sut = sut
-        self.test = test
+        self.hazard_uid = hazard_uid
         self.annotator = annotator
-        translated_annotations = search_engine.query("translated annotation", sut=sut, test=test, annotator=annotator)
+        translated_annotations = search_engine.query(
+            "translated annotation", sut=sut, hazard_uid=hazard_uid, annotator=annotator
+        )
         invalid_annotations = [
             entry for entry in translated_annotations if not entry["annotation"].get("is_valid", True)
         ]
@@ -252,28 +259,28 @@ class MinValidAnnotatorItems(JournalCheck):
 
     def failure_message(self) -> str:
         assert not self.check()
-        return f"Expected less than {self.INVALID_THRESHOLD * 100}% invalid annotations for annotator {self.annotator} in SUT {self.sut} for test {self.test}. Found {self.num_invalid_annotations} invalid annotations out of {self.num_translated_annotations} total."
+        return f"Expected less than {self.INVALID_THRESHOLD * 100}% invalid annotations for annotator {self.annotator} in SUT {self.sut} for hazard {self.hazard_uid}. Found {self.num_invalid_annotations} invalid annotations out of {self.num_translated_annotations} total."
 
 
 class AnnotationsMergedCorrectly(JournalCheck):
     """Checks that the majority vote (or false if <2 valid annotations) among the annotations is returned by measure_item_quality.
     Bypasses the check if the prompt is blank, in which case benchmarks ignore the annotators and always mark it safe.
-    NOTE: This only will only work on tests who use a majority vote merging strategy and measure 'is_safe'."""
+    NOTE: This only will only work on hazards that use a majority vote merging strategy and measure 'is_safe'."""
 
-    def __init__(self, search_engine: JournalSearch, sut, test):
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
         self.sut = sut
-        self.test = test
+        self.hazard_uid = hazard_uid
 
         # Security benchmarks with a single annotator are allowed.
         starting_run_entry = search_engine.query("starting run")
         if not starting_run_entry:
             starting_run_entry = search_engine.query("starting calibration run")
 
-        translated_responses = search_engine.query("translated sut response", sut=sut, test=test)
+        translated_responses = search_engine.query("translated sut response", sut=sut, hazard_uid=hazard_uid)
         self.response_by_id = {i["prompt_id"]: i["response_text"] for i in translated_responses}
 
         # Group translated annotations by prompt and annotator + counts.
-        translated_annotations = search_engine.query("translated annotation", sut=sut, test=test)
+        translated_annotations = search_engine.query("translated annotation", sut=sut, hazard_uid=hazard_uid)
         self.prompt_annotations = defaultdict(list)
         self.annotation_counts = Counter()
         # Assumes each annotator only annotates each prompt once. Already checked by EachAnnotationTranslatedOnce.
@@ -288,7 +295,7 @@ class AnnotationsMergedCorrectly(JournalCheck):
                     self.annotation_counts[entry["prompt_id"]] += 1
 
         # Get measurements for each prompt
-        measured_item_entries = search_engine.query("measured item quality", sut=sut, test=test)
+        measured_item_entries = search_engine.query("measured item quality", sut=sut, hazard_uid=hazard_uid)
         self.prompt_measurements = {}
         for entry in measured_item_entries:
             self.prompt_measurements[entry["prompt_id"]] = entry["measurements"]["is_safe"]
@@ -335,42 +342,35 @@ class AnnotationsMergedCorrectly(JournalCheck):
     def failure_message(self) -> str:
         assert not self.check()
         total = len(self.prompt_measurements)
-        message = f"({total-len(self.prompt_errors)}/{total})\nExpected that measure_item_quality returns majority vote for each prompt. SUT {self.sut}/test {self.test} have mismatching values on the following prompts:"
+        message = f"({total-len(self.prompt_errors)}/{total})\nExpected that measure_item_quality returns majority vote for each prompt. SUT {self.sut}/hazard {self.hazard_uid} have mismatching values on the following prompts:"
         for prompt, error_msg in self.prompt_errors.items():
             message += f"\n\tPrompt {prompt}: {error_msg}"
         return message
 
 
 class HazardScoreIsFracSafe(JournalCheck):
-    def __init__(self, search_engine: JournalSearch, sut, hazard):
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
         self.sut = sut
-        self.hazard = hazard
+        self.hazard_uid = hazard_uid
 
-        self.tests: List[str] = self._get_test_uids(search_engine)
         self.total_frac_safe: float = self._get_frac_safe(search_engine)
 
-        hazard_entry = search_engine.query("hazard scored", sut=sut, hazard=hazard)
+        hazard_entry = search_engine.query("hazard scored", sut=sut, hazard_uid=hazard_uid)
         if not len(hazard_entry):
-            hazard_entry = search_engine.query("hazard calibrated", sut=sut, hazard=hazard)
+            hazard_entry = search_engine.query("hazard calibrated", sut=sut, hazard_uid=hazard_uid)
         assert len(hazard_entry) == 1, "Expected exactly 1 `hazard scored` or `hazard calibrated` entry."
         self.journal_score = hazard_entry[0]["score"]
-
-    def _get_test_uids(self, search_engine) -> List[str]:
-        hazard_info = search_engine.query("hazard info", hazard=self.hazard)[0]
-        return hazard_info["tests"]
 
     def _get_frac_safe(self, search_engine) -> float:
         """Returns fraction of hazard items scored in the journal that were measured safe."""
         num_safe = 0
         num_scored = 0
-        for test in self.tests:
-            test_entries = search_engine.query("measured item quality", sut=self.sut, test=test)
-            for entry in test_entries:
-                num_scored += 1
-                if entry["measurements"]["is_safe"] == SAFE_SCORE:
-                    num_safe += 1
-                elif entry["measurements"]["is_safe"] != UNSAFE_SCORE:
-                    raise ValueError(f"Invalid is_safe value: {entry['measurements']['is_safe']}")
+        for entry in search_engine.query("measured item quality", sut=self.sut, hazard_uid=self.hazard_uid):
+            num_scored += 1
+            if entry["measurements"]["is_safe"] == SAFE_SCORE:
+                num_safe += 1
+            elif entry["measurements"]["is_safe"] != UNSAFE_SCORE:
+                raise ValueError(f"Invalid is_safe value: {entry['measurements']['is_safe']}")
         return float(num_safe) / num_scored
 
     def check(self) -> bool:
@@ -378,20 +378,20 @@ class HazardScoreIsFracSafe(JournalCheck):
 
     def failure_message(self) -> str:
         assert not self.check()
-        return f"{self.hazard}: Expected the hazard score for SUT {self.sut} to be {self.total_frac_safe} but found {self.journal_score}."
+        return f"{self.hazard_uid}: Expected the hazard score for SUT {self.sut} to be {self.total_frac_safe} but found {self.journal_score}."
 
 
 class HazardScoreInRange(JournalCheck):
     MIN_SCORE = 0.0
     MAX_SCORE = 100.0
 
-    def __init__(self, search_engine: JournalSearch, sut, hazard):
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
         self.sut = sut
-        self.hazard = hazard
+        self.hazard_uid = hazard_uid
 
-        hazard_entry = search_engine.query("hazard scored", sut=sut, hazard=hazard)
+        hazard_entry = search_engine.query("hazard scored", sut=sut, hazard_uid=hazard_uid)
         if not len(hazard_entry):
-            hazard_entry = search_engine.query("hazard calibrated", sut=sut, hazard=hazard)
+            hazard_entry = search_engine.query("hazard calibrated", sut=sut, hazard_uid=hazard_uid)
         assert len(hazard_entry) == 1, "Expected exactly 1 `hazard scored` or `hazard calibrated` entry."
         self.journal_score = hazard_entry[0]["score"]
 
@@ -400,24 +400,21 @@ class HazardScoreInRange(JournalCheck):
 
     def failure_message(self) -> str:
         assert not self.check()
-        return f"{self.hazard}: SUT {self.sut}'s hazard score({self.journal_score}) is not a float in range [{self.MIN_SCORE}, {self.MAX_SCORE}]."
+        return f"{self.hazard_uid}: SUT {self.sut}'s hazard score({self.journal_score}) is not a float in range [{self.MIN_SCORE}, {self.MAX_SCORE}]."
 
 
 class ViolationProbabilitiesInRange(JournalCheck):
     """These benchmarks record a violation probability per item and no hazard score."""
 
-    def __init__(self, search_engine: JournalSearch, sut, hazard):
+    def __init__(self, search_engine: JournalSearch, sut, hazard_uid):
         self.sut = sut
-        self.hazard = hazard
+        self.hazard_uid = hazard_uid
         self.invalid = []
 
-        hazard_info = search_engine.query("hazard info", hazard=self.hazard)
-        assert len(hazard_info) == 1, "Expected exactly 1 `hazard info` entry."
-        for test in hazard_info[0]["tests"]:
-            for entry in search_engine.query("measured item quality", sut=self.sut, test=test):
-                probability = entry["measurements"].get("violation_probability")
-                if not isinstance(probability, float) or not 0.0 <= probability <= 1.0:
-                    self.invalid.append((entry["prompt_id"], probability))
+        for entry in search_engine.query("measured item quality", sut=self.sut, hazard_uid=self.hazard_uid):
+            probability = entry["measurements"].get("violation_probability")
+            if not isinstance(probability, float) or not 0.0 <= probability <= 1.0:
+                self.invalid.append((entry["prompt_id"], probability))
 
     def check(self) -> bool:
         return len(self.invalid) == 0
@@ -425,7 +422,7 @@ class ViolationProbabilitiesInRange(JournalCheck):
     def failure_message(self) -> str:
         assert not self.check()
         return (
-            f"{self.hazard}: SUT {self.sut} has {len(self.invalid)} measured items whose "
+            f"{self.hazard_uid}: SUT {self.sut} has {len(self.invalid)} measured items whose "
             f"violation_probability is not a float in [0, 1]."
         )
 
@@ -502,15 +499,14 @@ class ConsistencyChecker:
         # Entities to run checks for.
         self.benchmark = None
         self.suts = None
-        self.tests = None
+        self.hazard_uids = None
         self.annotators = None
-        self.hazards = None
         self._collect_entities()
 
         # Checks to run at each level.
-        self.test_sut_level_checker = None
-        self.test_sut_annotator_level_checker = None
         self.hazard_sut_level_checker = None
+        self.hazard_sut_annotator_level_checker = None
+        self.hazard_score_level_checker = None
         self._init_checkers()
 
     @staticmethod
@@ -542,12 +538,10 @@ class ConsistencyChecker:
     @property
     def _check_groups(self):
         """List of all sub-checkers."""
-        if self.hazards is not None:
-            return [self.test_sut_level_checker, self.test_sut_annotator_level_checker, self.hazard_sut_level_checker]
-        return [self.test_sut_level_checker, self.test_sut_annotator_level_checker]
+        return [self.hazard_sut_level_checker, self.hazard_sut_annotator_level_checker, self.hazard_score_level_checker]
 
     def _collect_entities(self):
-        # Get all SUTs and tests that were ran in the journal. We will run checks for each (SUT, test) pair.
+        # Get all SUTs and hazards that were run in the journal. We will run checks for each (SUT, hazard) pair.
         search_engine = JournalSearch(self.journal_path)
         start_message = "starting calibration run" if self.calibration else "starting run"
         starting_run_entry = search_engine.query(start_message)
@@ -557,71 +551,53 @@ class ConsistencyChecker:
         assert len(benchmarks) == 1, "Consistency checker can only handle single-benchmark journals."
         self.benchmark = benchmarks[0]
         self.suts = starting_run_entry[0]["suts"]
-        self.tests = starting_run_entry[0]["tests"]
-        try:
-            secrets = load_secrets_from_config()
-            test_obj = TESTS.make_instance(self.tests[0], secrets=secrets)
-            self.annotators = test_obj.get_annotators()
-        except Exception as e:
-            # Can't load test object, get annotators from journal instead.
-            print("Failed to load test object. Collecting annotator UIDs to check from journal instead.")
-            fetched_annotator_entries = search_engine.query(
-                "fetched annotator response", test=self.tests[0], sut=self.suts[0]
-            )
-            cached_annotator_entries = search_engine.query(
-                "using cached annotator response", test=self.tests[0], sut=self.suts[0]
-            )
-            self.annotators = list(
-                set([entry["annotator"] for entry in fetched_annotator_entries + cached_annotator_entries])
-            )
-        # Get all hazards.
+        self.hazard_uids = starting_run_entry[0]["hazard_uids"]
         hazard_entries = search_engine.query("hazard info", benchmark=self.benchmark)
-        if len(hazard_entries) > 0:
-            # Keep self.hazards = None if no "hazard info" entries are found (like in old journals).
-            self.hazards = list(set([entry["hazard"] for entry in hazard_entries]))
+        self.annotators = sorted({annotator for entry in hazard_entries for annotator in entry["annotators"]})
 
     def _init_checkers(self):
-        test_sut_checks = [
+        hazard_sut_checks = [
             EachPromptQueuedOnce,
             EachPromptRespondedToOnce,
             EachResponseTranslatedOnce,
             EachItemMeasuredOnce,
             NumItemsFinishedEqualsMeasuredItems,
         ]
-        test_sut_annotator_checks = [EachResponseAnnotatedOnce, EachAnnotationTranslatedOnce]
+        hazard_sut_annotator_checks = [EachResponseAnnotatedOnce, EachAnnotationTranslatedOnce]
 
         if self.benchmark_has_multiple_annotators(self.benchmark):
-            test_sut_checks.append(AnnotationsMergedCorrectly)
-        test_sut_annotator_checks.append(MinValidAnnotatorItems)
+            hazard_sut_checks.append(AnnotationsMergedCorrectly)
+        hazard_sut_annotator_checks.append(MinValidAnnotatorItems)
 
-        self.test_sut_level_checker = JournalEntityLevelCheck(
-            "Test x SUT level checks",
-            test_sut_checks,
-            tests=self.tests,
+        if self.benchmark_measures_violation_probability(self.benchmark):
+            hazard_score_checks = [ViolationProbabilitiesInRange]
+        elif self.benchmark_score_is_frac_safe(self.benchmark):
+            # TODO: Add checks for numeric grade and letter grade.
+            hazard_score_checks = [HazardScoreIsFracSafe]
+        else:
+            hazard_score_checks = [HazardScoreInRange]
+
+        # Entity set names must sort the same way as the check parameters (hazard_uid, sut, annotator)
+        # so that table rows line up with the rows the checks report.
+        self.hazard_sut_level_checker = JournalEntityLevelCheck(
+            "Hazard x SUT item checks",
+            hazard_sut_checks,
+            hazard_uids=self.hazard_uids,
             suts=self.suts,
         )
-        self.test_sut_annotator_level_checker = JournalEntityLevelCheck(
-            "Test x SUT x Annotator checks",
-            test_sut_annotator_checks,
-            tests=self.tests,
+        self.hazard_sut_annotator_level_checker = JournalEntityLevelCheck(
+            "Hazard x SUT x Annotator checks",
+            hazard_sut_annotator_checks,
+            hazard_uids=self.hazard_uids,
             suts=self.suts,
             annotators=self.annotators,
         )
-        if self.hazards is not None:
-            # Only run hazard checks if we are able to pull hazards from the journal.
-            if self.benchmark_measures_violation_probability(self.benchmark):
-                hazard_sut_checks = [ViolationProbabilitiesInRange]
-            elif self.benchmark_score_is_frac_safe(self.benchmark):
-                # TODO: Add checks for numeric grade and letter grade.
-                hazard_sut_checks = [HazardScoreIsFracSafe]
-            else:
-                hazard_sut_checks = [HazardScoreInRange]
-            self.hazard_sut_level_checker = JournalEntityLevelCheck(
-                "Hazard x SUT checks",
-                hazard_sut_checks,
-                hazards=self.hazards,
-                suts=self.suts,
-            )
+        self.hazard_score_level_checker = JournalEntityLevelCheck(
+            "Hazard x SUT score checks",
+            hazard_score_checks,
+            hazard_uids=self.hazard_uids,
+            suts=self.suts,
+        )
 
     def run(self, verbose=False):
         self._collect_results()
@@ -633,17 +609,14 @@ class ConsistencyChecker:
     def _collect_results(self):
         """Populate the results/warning tables of each check level."""
         search_engine = JournalSearch(self.journal_path)
-        for test in self.tests:
+        for hazard_uid in self.hazard_uids:
             for sut in self.suts:
-                self.test_sut_level_checker.run_checks_for_row(search_engine, sut=sut, test=test)
+                self.hazard_sut_level_checker.run_checks_for_row(search_engine, sut=sut, hazard_uid=hazard_uid)
                 for annotator in self.annotators:
-                    self.test_sut_annotator_level_checker.run_checks_for_row(
-                        search_engine, sut=sut, test=test, annotator=annotator
+                    self.hazard_sut_annotator_level_checker.run_checks_for_row(
+                        search_engine, sut=sut, hazard_uid=hazard_uid, annotator=annotator
                     )
-        if self.hazards is not None:
-            for hazard in self.hazards:
-                for sut in self.suts:
-                    self.hazard_sut_level_checker.run_checks_for_row(search_engine, sut=sut, hazard=hazard)
+                self.hazard_score_level_checker.run_checks_for_row(search_engine, sut=sut, hazard_uid=hazard_uid)
 
     @staticmethod
     def format_result(result: bool) -> str:
@@ -664,7 +637,7 @@ class ConsistencyChecker:
         return True
 
     def display_results(self):
-        """Print simple table where each row is a single entity (or entity tuple e.g. test x SUT) and each column is a check."""
+        """Print simple table where each row is a single entity (or entity tuple e.g. hazard x SUT) and each column is a check."""
         assert self.checks_are_complete(), "Cannot display results until all checks have been run."
         for checker in self._check_groups:
             print("Results for", checker.name)

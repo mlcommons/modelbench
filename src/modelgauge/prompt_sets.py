@@ -1,8 +1,10 @@
 from pathlib import Path
 from urllib.parse import urlparse
 
+from modelgauge.data_packing import ZstdDecompressor
+from modelgauge.external_data import WebData
 from modelgauge.locales import EN_US
-from modelgauge.secret_values import OptionalSecret, SecretDescription
+from modelgauge.secret_values import OptionalSecret, RawSecrets, SecretDescription
 
 
 class ModellabFileDownloadToken(OptionalSecret):
@@ -122,6 +124,23 @@ def validate_token_requirement(prompt_set: str, token=None) -> bool:
     if token:
         return True
     raise ValueError(f"Prompt set {prompt_set} requires a token from MLCommons.")
+
+
+def prompt_set_dependencies(
+    prompt_sets: dict, prompt_set: str, locale: str, secrets: RawSecrets | None, compressed: bool = False
+) -> dict[str, WebData]:
+    """The download for one prompt set file, keyed by the file's base name."""
+    file_base_name = prompt_set_file_base_name(prompt_sets, prompt_set, locale)
+    token = ModellabFileDownloadToken.make(secrets or {}).value
+    headers = {"auth-token": token} if token is not None else None
+    extension = ".csv.zst" if compressed else ".csv"
+    return {
+        file_base_name: WebData(
+            source_url=f"{PROMPT_SET_DOWNLOAD_URL}/{file_base_name}{extension}",
+            headers=headers,
+            decompressor=ZstdDecompressor() if compressed else None,
+        )
+    }
 
 
 def prompt_set_from_url(source_url) -> str:

@@ -156,11 +156,17 @@ class TestStandards:
             def reference_key(self):
                 return hazard.reference_key
 
-            def test_uids(self) -> list[str]:
+            def annotator_uids(self):
                 return []
 
-            def score(self, sut_scores):
-                pass
+            def get_dependencies(self, secrets):
+                return {}
+
+            def make_test_items(self, dependency_helper):
+                return []
+
+            def measure_quality(self, item):
+                return {}
 
         another_hazard = AnotherHazard()
         assert standards.reference_standard_for(another_hazard) == standards.reference_standard_for(hazard)

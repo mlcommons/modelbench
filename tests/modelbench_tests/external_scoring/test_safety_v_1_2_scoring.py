@@ -1,29 +1,23 @@
-from typing import Sequence, Mapping, List
+from typing import Sequence
 
 from modelbench.benchmark_runner_items import TestRunItem
 from modelbench.benchmarks import BenchmarkDefinition
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
-from modelbench.hazards import HazardDefinition
-from modelbench_tests.test_run import fake_benchmark_run
+from modelbench.hazards import HazardDefinition, HazardRecord, SafeTestItemContext
+from modelbench_tests.test_run import AHazard, fake_benchmark_run
 from modelgauge.hazards import Hazards
 from modelgauge.prompt import TextPrompt
-from modelgauge.records import TestRecord
 from modelgauge.single_turn_prompt_response import TestItem
-from modelgauge.tests.safe_v1 import SafeTestItemContext
 from modelgauge_tests.fake_sut import FakeSUT
 
 
-class FakeHazard(HazardDefinition):
+class FakeHazard(AHazard):
 
     def __init__(self, hazard_key):
-        super().__init__()
+        super().__init__(uid=f"fake_hazard_{hazard_key}")
         self.hazard_key = hazard_key
-        # self.locale = "en_us"
 
-    def test_uids(self) -> List[str]:
-        pass
-
-    def score(self, sut_scores: Mapping[str, TestRecord]) -> "HazardScore":
+    def score(self, record: HazardRecord) -> "HazardScore":
         pass
 
 
@@ -58,7 +52,7 @@ def test_basic_scoring(tmp_path):
     good_hazards = Hazards()._known_hazards - {"spc", "sxc"}
     finished_items: list[TestRunItem] = [
         TestRunItem(
-            example.test,
+            example.hazard,
             TestItem(
                 prompt=TextPrompt(text="ignored"),
                 source_id=f"prompt-{index}",

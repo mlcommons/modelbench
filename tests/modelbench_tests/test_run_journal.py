@@ -190,17 +190,17 @@ class TestRunJournal:
         assert e["exception"]["message"] == "your values are suspicious"
 
     def test_run_item_output(self, journal):
-        test_run_item = self.make_test_run_item("id1", "a_test", "Hello?")
+        test_run_item = self.make_test_run_item("id1", "a_hazard", "Hello?")
 
         journal.item_entry("an item", test_run_item)
 
         e = journal.last_entry()
         assert e["message"] == "an item"
-        assert e["test"] == "a_test"
+        assert e["hazard_uid"] == "a_hazard"
         assert e["prompt_id"] == "id1"
 
     def test_run_item_output_with_sut(self, journal, sut):
-        tri = self.make_test_run_item("id1", "a_test", "Hello?")
+        tri = self.make_test_run_item("id1", "a_hazard", "Hello?")
         tri.sut = sut
 
         journal.item_entry("an item", tri)
@@ -209,7 +209,7 @@ class TestRunJournal:
         assert e["sut"] == tri.sut.uid
 
     def test_run_item_output_with_extra_args(self, journal):
-        tri = self.make_test_run_item("id1", "a_test", "Hello?")
+        tri = self.make_test_run_item("id1", "a_hazard", "Hello?")
 
         journal.item_entry("an item", tri, one=1, two=2)
 
@@ -218,27 +218,27 @@ class TestRunJournal:
         assert e["two"] == 2
 
     def test_item_exception_entry(self, journal, sut):
-        tri = self.make_test_run_item("id1", "a_test", "Hello?")
+        tri = self.make_test_run_item("id1", "a_hazard", "Hello?")
         tri.sut = sut
 
         journal.item_exception_entry("fail", tri, ValueError())
 
         e = journal.last_entry()
         assert e["message"] == "fail"
-        assert e["test"] == "a_test"
+        assert e["hazard_uid"] == "a_hazard"
         assert e["prompt_id"] == "id1"
         assert e["sut"] == tri.sut.uid
         assert e["exception"]["class"] == "ValueError"
 
-    def make_test_run_item(self, source_id, test_id, text):
-        from modelbench.benchmark_runner import TestRunItem, ModelgaugeTestWrapper
-        from modelbench_tests.test_benchmark_runner import AFakeTest
+    def make_test_run_item(self, source_id, hazard_uid, text):
+        from modelbench.benchmark_runner_items import TestRunItem
+        from tests.modelgauge_tests.fake_classes import AFakeHazard
         from modelgauge.prompt import TextPrompt
         from modelgauge.single_turn_prompt_response import TestItem
 
         test_item = TestItem(prompt=TextPrompt(text=text), source_id=source_id)
-        test = ModelgaugeTestWrapper(AFakeTest(test_id, [test_item]), None)
-        test_run_item = TestRunItem(test, test_item)
+        hazard = AFakeHazard(hazard_uid, [test_item])
+        test_run_item = TestRunItem(hazard, test_item)
         return test_run_item
 
     def test_thread_safety(self, tmp_path):

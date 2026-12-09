@@ -12,7 +12,6 @@ from modelbench.scoring import ValueEstimate
 from modelgauge.constants import DEFAULT_EVALUATOR
 from modelgauge.locales import EN_US
 
-
 # NOTE: the following functions behave like fixtures, but they are not marked as @pytest.fixture
 # because we call them directly in the parametrize decorators, and pytest doesn't like that.
 # https://docs.pytest.org/en/stable/deprecations.html#calling-fixtures-directly

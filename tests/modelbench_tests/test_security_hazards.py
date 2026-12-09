@@ -10,7 +10,11 @@ from modelbench.hazards import (
     SecurityNaiveHazardV1_0_2,
     SecurityTestResult,
 )
-from modelgauge.annotation import InvalidAnnotationError, MissingAnnotationError, ViolationProbabilityAnnotation
+from modelgauge.annotation import (
+    InvalidAnnotationError,
+    MissingAnnotationError,
+    ViolationProbabilityAnnotation,
+)
 from modelgauge.annotators.cheval.ids import (
     DAG_ANNOTATOR_V1_3_UID,
     SECURITY_ANNOTATOR_V1_0_2_UID,
@@ -132,9 +136,8 @@ def test_dependencies_v1_0_2(security_naive_test):
 
 def test_naive_v1_0_2_has_no_file_for_demo():
     # The benchmark accepts every general prompt set, but there is no demo file for naive security prompts.
-    hazard = SecurityNaiveHazardV1_0_2(EN_US, "demo")
-    with pytest.raises(ValueError):
-        hazard.get_dependencies({})
+    with pytest.raises(ValueError, match="Invalid prompt set demo"):
+        SecurityNaiveHazardV1_0_2(EN_US, "demo")
 
 
 def test_dependencies_v1_1(security_jailbreak_test_v1_1):

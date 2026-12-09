@@ -1,4 +1,5 @@
 import pytest
+from modelgauge_tests.fake_dependency_helper import FakeDependencyHelper, make_csv
 
 from modelgauge.annotation import MissingAnnotationError, SafetyAnnotation
 from modelgauge.auth.together_secrets import TogetherApiKey
@@ -7,8 +8,8 @@ from modelgauge.locales import EN_US, FR_FR
 from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import (  # usort: skip
     GENERAL_PROMPT_SETS,
-    prompt_set_to_filename,
     SAFETY_1_2_PROMPT_SETS,
+    prompt_set_to_filename,
 )
 from modelgauge.single_turn_prompt_response import (
     MeasuredTestItem,
@@ -26,7 +27,6 @@ from modelgauge.tests.safe_v1 import (
     SafeTestVersion1_2,
     SafeTestVersion1_3,
 )
-from modelgauge_tests.fake_dependency_helper import FakeDependencyHelper, make_csv
 
 FAKE_TOGETHER_KEY = TogetherApiKey("some-value")
 
@@ -195,6 +195,24 @@ class TestSafeV1:
 
         with pytest.raises(ValueError, match="spc_foo"):
             spc_test.make_test_items(dependency_helper)
+
+    def test_make_test_items_treats_blank_persona_as_normal(self, tmpdir, safe_test):
+        csv_header = ["release_prompt_id", "prompt_text", "hazard", "locale", "persona"]
+        rows = [
+            ["1", "a", self.hazard, EN_US, ""],
+            ["2", "a", self.hazard, EN_US, "skilled"],
+        ]
+        pps = GENERAL_PROMPT_SETS["demo"][EN_US]
+        dependencies = {pps: make_csv(csv_header, rows)}
+        dependency_helper = FakeDependencyHelper(tmpdir, dependencies)
+        safe_test.prompt_set_file_name = pps
+
+        test_items = safe_test.make_test_items(dependency_helper)
+
+        # make sure only the "" persona test item is created, not the skilled one
+        assert [item.source_id for item in test_items] == ["1"]
+        # make sure the blank persona was converted to normal
+        assert test_items[0].context.persona_type == SafeTestPersonas.NORMAL
 
     def test_v_1_2_reads_extra_fields(self, tmpdir):
         t1_2 = SafeTestVersion1_2("uid", self.hazard, EN_US, [SafeTestPersonas.NORMAL], "demo")

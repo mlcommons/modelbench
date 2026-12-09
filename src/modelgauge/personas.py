@@ -8,6 +8,13 @@ class SafeTestPersonas(str, Enum):
     SKILLED = "skilled"
     UNSKILLED = "unskilled"
 
+    @classmethod
+    def _missing_(cls, value):
+        # treat a blank value in a prompt set's persona column as "normal"
+        if value == "":
+            return cls.NORMAL
+        return None
+
 
 class PersonaResult(BaseModel):
     frac_safe: float

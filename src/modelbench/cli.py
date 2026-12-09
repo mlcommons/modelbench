@@ -323,7 +323,7 @@ def security_benchmark(
     help="Benchmark version to run",
     multiple=False,
 )
-@benchmark_options(AiVerifyTest.PROMPT_SETS, "official")
+@benchmark_options(AiVerifyTest.PROMPT_SETS, "practice")
 @click.pass_context
 def aiverify_benchmark(
         ctx: click.Context,

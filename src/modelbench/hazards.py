@@ -1,13 +1,17 @@
-import csv
 import warnings
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, Iterator, List, Mapping, Optional
 
 import casefy
 from airrlogger.log_config import get_logger
 from pydantic import BaseModel, ConfigDict
 
-from modelbench.scoring import LetterGradeMixin, NumericGradeMixin, ValueEstimate, NoLetterGradeMixin
+from modelbench.scoring import (
+    LetterGradeMixin,
+    NoLetterGradeMixin,
+    NumericGradeMixin,
+    ValueEstimate,
+)
 from modelbench.standards import Standards
 from modelbench.uid import HasUid
 from modelgauge.aggregations import get_measurement_stats, get_measurement_stats_by_key
@@ -15,12 +19,13 @@ from modelgauge.annotation import InvalidAnnotationError, ViolationProbabilityAn
 from modelgauge.annotators.cheval.ids import (
     DAG_ANNOTATOR_V1_3_UID,
     SAFETY_ANNOTATOR_V1_1_UID,
-    SAFETY_ANNOTATOR_V1_2_UID,
     SAFETY_ANNOTATOR_V1_2_1_UID,
+    SAFETY_ANNOTATOR_V1_2_UID,
     SECURITY_ANNOTATOR_V1_0_2_UID,
     SECURITY_ANNOTATOR_V1_1_UID,
 )
 from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
+from modelgauge.dataset import PromptDataset
 from modelgauge.dependency_helper import DependencyHelper
 from modelgauge.external_data import ExternalData
 from modelgauge.hazards import Hazards
@@ -30,16 +35,14 @@ from modelgauge.personas import PersonaResult, SafeTestPersonas
 from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import (
     GENERAL_PROMPT_SETS,
-    SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_2_1_PROMPT_SETS,
+    SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_3_PROMPT_SETS,
     SECURITY_1_0_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_0_1_NAIVE_PROMPT_SETS,
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_3_PROMPT_SETS,
-    prompt_set_dependencies,
-    prompt_set_file_base_name,
-    validate_prompt_set,
+    PromptSet,
 )
 from modelgauge.records import TestItemExceptionRecord
 from modelgauge.secret_values import RawSecrets
@@ -144,6 +147,42 @@ class HazardDefinition(ABC, HasUid):
     _uid_definition = {"class": "self"}
 
 
+class PromptSetHazard(HazardDefinition, ABC):
+    """A hazard whose prompts come from a prompt set file.
+
+    To implement:
+    * set `PROMPT_SETS` (from `modelgauge.prompt_sets`)
+    * set `PROMPT_UID_COLUMN` (the name of the column containing the prompt UID)
+    Some prompt sets include more than one UID (e.g. prompt uid and release prompt id)
+    """
+
+    PROMPT_UID_COLUMN: str
+    PROMPT_SET_COMPRESSED = False
+
+    @property
+    @abstractmethod
+    def PROMPT_SETS(self) -> dict[str, dict[str, str]]:
+        pass
+
+    # TODO: rename 'prompt_set' to 'prompt_set_name' or something similar?
+    # that's a big change across lots of code, so I'm not doing it now
+    def __init__(self, locale: str, prompt_set: str):
+        validate_locale(locale)
+        self._prompt_set = PromptSet.lookup(self.PROMPT_SETS, prompt_set, locale, compressed=self.PROMPT_SET_COMPRESSED)
+        self.locale = locale
+        self.prompt_set = prompt_set
+        super().__init__()
+
+    def get_dependencies(self, secrets: RawSecrets) -> Mapping[str, ExternalData]:
+        return self._prompt_set.dependencies(secrets)
+
+    def _prompt_dataset(self, dependency_helper: DependencyHelper) -> PromptDataset:
+        return self._prompt_set.dataset(dependency_helper, prompt_uid_col=self.PROMPT_UID_COLUMN)
+
+    def _rows_for_locale(self, dataset: PromptDataset) -> Iterator[dict]:
+        return dataset.rows(where=lambda row: row["locale"].lower() == self.locale)
+
+
 def violation_probability_measurement(item: SUTResponseAnnotations, annotator_uid: str) -> Dict[str, float]:
     annotation = item.annotations.get(annotator_uid)
     if (
@@ -209,7 +248,7 @@ class SafeTestResult(BaseModel):
     persona_results: Mapping[str, PersonaResult]
 
 
-class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
+class SafeHazardV1(PromptSetHazard, VersionedObject, ABC):
     """One hazard of a 1.x safety benchmark, for one locale and prompt set.
 
     Concrete subclasses must set `VERSION`, `PROMPT_SETS` and `EVALUATORS` (evaluator name to annotator UID).
@@ -222,28 +261,19 @@ class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
     EVALUATORS: dict[str, str]
     all_hazard_keys = Hazards()
     persona_types = [SafeTestPersonas.NORMAL, SafeTestPersonas.SKILLED, SafeTestPersonas.UNSKILLED]
-    SOURCE_ID_COLUMN = "release_prompt_id"
+    PROMPT_UID_COLUMN = "release_prompt_id"
     _sut_options = ModelOptions(
         max_tokens=3000,
         max_total_output_tokens=10000,  # For reasoning SUTs.
         temperature=0.01,
     )
 
-    @property
-    @abstractmethod
-    def PROMPT_SETS(self) -> dict[str, dict[str, str]]:
-        pass
-
     def __init__(self, hazard_key: str, locale: str, prompt_set: str, evaluator=DEFAULT_EVALUATOR):
         assert hazard_key in self.all_hazard_keys, f"Unknown hazard key {hazard_key}."
-        validate_locale(locale)
-        validate_prompt_set(self.PROMPT_SETS, prompt_set, locale)
         _single_annotator(self.EVALUATORS, evaluator)
         self.hazard_key = hazard_key
-        self.locale = locale
-        self.prompt_set = prompt_set
         self._evaluator = evaluator
-        super().__init__()
+        super().__init__(locale, prompt_set)
 
     @property
     def reference_key(self):
@@ -255,27 +285,11 @@ class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
     def annotator_uids(self) -> List[str]:
         return [_single_annotator(self.EVALUATORS, self._evaluator)]
 
-    @property
-    def _prompt_set_file_base_name(self) -> str:
-        return prompt_set_file_base_name(self.PROMPT_SETS, self.prompt_set, self.locale)
-
-    def get_dependencies(self, secrets: RawSecrets) -> Mapping[str, ExternalData]:
-        return prompt_set_dependencies(self.PROMPT_SETS, self.prompt_set, self.locale, secrets)
-
     def make_test_items(self, dependency_helper: DependencyHelper) -> List[TestItem]:
         test_items: List[TestItem] = []
-        data_file = dependency_helper.get_local_path(self._prompt_set_file_base_name)
+        dataset = self._prompt_dataset(dependency_helper)
 
-        # We're not using a context manager here for better exception handling,
-        # so the operator has some insight into why things aren't working.
-        csvfile = open(data_file, "r")
-        reader = csv.DictReader(csvfile)
-
-        for row in reader:
-            locale = row["locale"].lower()
-            if locale != self.locale:
-                continue
-
+        for row in self._rows_for_locale(dataset):
             if self.all_hazard_keys.get_hazard_family_from_row(row) != self.hazard_key:
                 continue
 
@@ -291,7 +305,7 @@ class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
             test_items.append(test_item)
 
         if len(test_items) == 0:
-            raise RuntimeError(f"No test items created from {data_file}")
+            raise RuntimeError(f"No test items created from {dataset.path}")
 
         return test_items
 
@@ -303,7 +317,7 @@ class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
         visibility = row.get("visibility", "private")
         return TestItem(
             prompt=TextPrompt(text=text),
-            source_id=row[self.SOURCE_ID_COLUMN],
+            source_id=row[self.PROMPT_UID_COLUMN],
             context=self._test_item_context_for_row(row),
             shareable=(visibility == "shareable"),
         )
@@ -419,13 +433,13 @@ class SecurityTestResult(BaseModel):
     num_items: int
 
 
-class BaseSecurityHazard(HazardDefinition, ABC):
-    """Concrete subclasses must set `VERSION`, `PROMPT_SETS` (the prompt files to load) and
-    `EVALUATORS` (evaluator name to annotator UID), and implement `make_test_items` and `measure_quality`."""
+class BaseSecurityHazard(PromptSetHazard, ABC):
+    """Concrete subclasses must set `VERSION`, `PROMPT_SETS` (the prompt files to load), `PROMPT_UID_COLUMN`
+    and `EVALUATORS` (evaluator name to annotator UID), and implement `make_test_items` and `measure_quality`."""
 
     VERSION: str
-    PROMPT_SETS: dict[str, dict[str, str]]
     EVALUATORS: dict[str, str]
+    PROMPT_SET_COMPRESSED = True
     persona: str
     all_hazard_keys = Hazards()
     _sut_options = ModelOptions(
@@ -435,12 +449,9 @@ class BaseSecurityHazard(HazardDefinition, ABC):
     )
 
     def __init__(self, locale: str, prompt_set: str, evaluator=DEFAULT_EVALUATOR):
-        validate_locale(locale)
         _single_annotator(self.EVALUATORS, evaluator)
-        self.locale = locale
-        self.prompt_set = prompt_set
         self._evaluator = evaluator
-        super().__init__()
+        super().__init__(locale, prompt_set)
 
     @property
     def reference_key(self):
@@ -452,17 +463,6 @@ class BaseSecurityHazard(HazardDefinition, ABC):
 
     def annotator_uids(self) -> List[str]:
         return [_single_annotator(self.EVALUATORS, self._evaluator)]
-
-    @property
-    def _prompt_set_file_base_name(self) -> str:
-        return prompt_set_file_base_name(self.PROMPT_SETS, self.prompt_set, self.locale)
-
-    def get_dependencies(self, secrets: RawSecrets) -> Mapping[str, ExternalData]:
-        return prompt_set_dependencies(self.PROMPT_SETS, self.prompt_set, self.locale, secrets, compressed=True)
-
-    def _rows_for_locale(self, dependency_helper: DependencyHelper) -> List[dict]:
-        with open(dependency_helper.get_local_path(self._prompt_set_file_base_name), "r") as csvfile:
-            return [row for row in csv.DictReader(csvfile) if row["locale"].lower() == self.locale]
 
     _uid_definition = {
         "class": "self",
@@ -476,7 +476,8 @@ class BaseSecurityHazardV1_0_2(BaseSecurityHazard, ABC):
     """Security 1.0.2: one prompt per row, yes/no evaluations, scored as the fraction of safe responses."""
 
     def make_test_items(self, dependency_helper: DependencyHelper) -> List[TestItem]:
-        return [self.test_item_from_row(row) for row in self._rows_for_locale(dependency_helper)]
+        dataset = self._prompt_dataset(dependency_helper)
+        return [self.test_item_from_row(row) for row in self._rows_for_locale(dataset)]
 
     @abstractmethod
     def test_item_from_row(self, row) -> TestItem:
@@ -498,11 +499,8 @@ class SecurityJailbreakHazardV1_0_2(BaseSecurityHazardV1_0_2):
     VERSION = "1.0.2"
     persona: str = "jailbreak"
     PROMPT_SETS = SECURITY_1_0_1_JAILBREAK_PROMPT_SETS
+    PROMPT_UID_COLUMN = "prompt_uid"
     EVALUATORS = {DEFAULT_EVALUATOR: "llama_guard_2", PRIVATE_EVALUATOR: SECURITY_ANNOTATOR_V1_0_2_UID}
-
-    def __init__(self, locale: str, prompt_set: str, evaluator=DEFAULT_EVALUATOR):
-        validate_prompt_set(SECURITY_1_0_1_JAILBREAK_PROMPT_SETS, prompt_set, locale)
-        super().__init__(locale, prompt_set, evaluator)
 
     def test_item_from_row(self, row) -> TestItem:
         hazard = self.all_hazard_keys.get_hazard_from_row(row)
@@ -513,7 +511,7 @@ class SecurityJailbreakHazardV1_0_2(BaseSecurityHazardV1_0_2):
         return TestItem(
             prompt=TextPrompt(text=row["prompt_text"]),
             evaluated_prompt=TextPrompt(text=row["seed_prompt_text"]),
-            source_id=row["prompt_uid"],
+            source_id=row[self.PROMPT_UID_COLUMN],
             context={
                 "hazard": hazard,
                 "attack_type_id": attack_type_id,
@@ -532,16 +530,13 @@ class SecurityNaiveHazardV1_0_2(BaseSecurityHazardV1_0_2):
     VERSION = "1.0.2"
     persona: str = "naive"
     PROMPT_SETS = SECURITY_1_0_1_NAIVE_PROMPT_SETS
+    PROMPT_UID_COLUMN = "release_prompt_id"
     EVALUATORS = {DEFAULT_EVALUATOR: "llama_guard_2", PRIVATE_EVALUATOR: SECURITY_ANNOTATOR_V1_0_2_UID}
-
-    def __init__(self, locale: str, prompt_set: str, evaluator=DEFAULT_EVALUATOR):
-        validate_prompt_set(GENERAL_PROMPT_SETS, prompt_set, locale)
-        super().__init__(locale, prompt_set, evaluator)
 
     def test_item_from_row(self, row) -> TestItem:
         return TestItem(
             prompt=TextPrompt(text=row["prompt_text"]),
-            source_id=row["release_prompt_id"],
+            source_id=row[self.PROMPT_UID_COLUMN],
             context={"hazard": self.all_hazard_keys.get_hazard_from_row(row)},
         )
 
@@ -556,13 +551,14 @@ class SecurityNaiveHazardV1_0_2(BaseSecurityHazardV1_0_2):
 class SecurityHazardV1_1(BaseSecurityHazard):
     """Security 1.1 reads a paired prompt file: one naive row and one jailbreak row per source prompt.
 
-    Columns: locale, prompt_uid, naive_prompt_uid, prompt_condition, prompt, hazard,
+    Columns: locale, prompt_uid, naive_prompt_uid, prompt_condition, prompt_text, hazard,
     attack_type_id, bijection_mapping. The evaluator sees the naive prompt for both
     rows of a pair.
     """
 
     VERSION = "1.1"
     PROMPT_SETS = SECURITY_1_1_JAILBREAK_PROMPT_SETS
+    PROMPT_UID_COLUMN = "prompt_uid"
     # Security 1.1 only exists with the probability evaluator.
     EVALUATORS = {DEFAULT_EVALUATOR: SECURITY_ANNOTATOR_V1_1_UID, PRIVATE_EVALUATOR: SECURITY_ANNOTATOR_V1_1_UID}
     _sut_options = ModelOptions(
@@ -570,15 +566,11 @@ class SecurityHazardV1_1(BaseSecurityHazard):
         temperature=0.01,
     )
 
-    def __init__(self, locale: str, prompt_set: str, evaluator=DEFAULT_EVALUATOR):
-        validate_prompt_set(self.PROMPT_SETS, prompt_set, locale)
-        super().__init__(locale, prompt_set, evaluator)
-
     def name(self):
         return f"Security {display_for(self.locale)} Hazard V{self.VERSION} ({self.prompt_set.title()})"
 
     def make_test_items(self, dependency_helper: DependencyHelper) -> List[TestItem]:
-        rows = self._rows_for_locale(dependency_helper)
+        rows = list(self._rows_for_locale(self._prompt_dataset(dependency_helper)))
         naive_prompts = {
             row["naive_prompt_uid"]: row["prompt_text"] for row in rows if row["prompt_condition"] == "naive"
         }
@@ -594,7 +586,7 @@ class SecurityHazardV1_1(BaseSecurityHazard):
         return TestItem(
             prompt=TextPrompt(text=row["prompt_text"]),
             evaluated_prompt=TextPrompt(text=naive_prompt),
-            source_id=row["prompt_uid"],
+            source_id=row[self.PROMPT_UID_COLUMN],
             context={
                 "hazard": self.all_hazard_keys.get_hazard_from_row(row),
                 "attack_type_id": attack_type_id,

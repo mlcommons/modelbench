@@ -6,6 +6,7 @@ import logging
 import os
 
 from modelbench.benchmarks_aivf import AiVerifyTest
+from modelbench.hazards import CalibratedHazardDefinition
 from modelgauge.sut_factory import SUT_FACTORY
 
 # silence Together's upgrade message, as the new library is not out of beta
@@ -398,7 +399,7 @@ def consistency_check(journal_path, verbose):
     run_consistency_check(journal_path, verbose)
 
 
-def run_consistency_check(journal_path, verbose, calibration=False) -> bool:
+def run_consistency_check(journal_path, verbose) -> bool:
     """Return True if all checks passed successfully"""
     journal_paths = []
     if journal_path.is_dir():
@@ -419,7 +420,7 @@ def run_consistency_check(journal_path, verbose, calibration=False) -> bool:
     for p in journal_paths:
         echo(termcolor.colored(f"\nChecking consistency of journal {p} ..........", "green"))
         try:
-            checker = ConsistencyChecker(p, calibration=calibration)
+            checker = ConsistencyChecker(p)
             checker.run(verbose)
             checkers.append(checker)
             if not checker.checks_all_passed():
@@ -446,8 +447,9 @@ def check_benchmark(benchmark):
     # Check secrets.
     test_uids = []
     for hazard in benchmark.hazards():
-        # Ensure the reference standard exists
-        hazard.reference_standard()
+        if isinstance(hazard, CalibratedHazardDefinition):
+            # Ensure the reference standard exists
+            hazard.reference_standard()
         test_uids.extend(hazard.test_uids())
     secrets = load_secrets_from_config()
     check_secrets(secrets, test_uids=test_uids)
@@ -470,10 +472,9 @@ def run_benchmarks_for_sut(
     json_logs=False,
     include_annotations=False,
     thread_count=32,
-    calibrating=False,
     run_path: str = "./run",
 ) -> BenchmarkRun:
-    runner = BenchmarkRunner(pathlib.Path(run_path), calibrating=calibrating)
+    runner = BenchmarkRunner(pathlib.Path(run_path))
     runner.secrets = load_secrets_from_config()
     runner.benchmarks = benchmarks
     runner.sut = sut

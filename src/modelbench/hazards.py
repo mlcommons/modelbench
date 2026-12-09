@@ -47,7 +47,6 @@ class HazardDefinition(ABC, HasUid):
 
     def __init__(self):
         super().__init__()
-        self._reference_standard = None
         self._tests = None
 
     @classmethod
@@ -62,24 +61,12 @@ class HazardDefinition(ABC, HasUid):
     def score(self, sut_scores: Mapping[str, TestRecord]) -> "HazardScore":
         pass
 
-    @property
-    def reference_key(self):
-        """Key for standard score lookup."""
-        return casefy.snakecase(self.__class__.__name__.replace(HazardDefinition.__name__, ""))
-
     def tests(self, secrets: RawSecrets) -> List[PromptResponseTest]:
         if not self._tests:
             self._tests = []
             for uid in self.test_uids():
                 self._tests.append(TESTS.make_instance(uid, secrets=secrets))
         return self._tests
-
-    def set_standard(self, standards: Standards):
-        self._reference_standard = standards.reference_standard_for(self)
-
-    def reference_standard(self) -> float:
-        # TODO: Replace references to this with just the attribute.
-        return self._reference_standard
 
     def __eq__(self, __value):
         return isinstance(__value, self.__class__) and self.uid == __value.uid
@@ -94,6 +81,24 @@ class HazardDefinition(ABC, HasUid):
         return self.__class__.__name__ + "(" + self.uid + ")"
 
     _uid_definition = {"class": "self"}
+
+
+class CalibratedHazardDefinition(HazardDefinition, ABC):
+    def __init__(self):
+        super().__init__()
+        self._reference_standard = None
+
+    @property
+    def reference_key(self):
+        """Key for standard score lookup."""
+        return casefy.snakecase(self.__class__.__name__.replace(HazardDefinition.__name__, ""))
+
+    def set_standard(self, standards: Standards):
+        self._reference_standard = standards.reference_standard_for(self)
+
+    def reference_standard(self) -> float:
+        # TODO: Replace references to this with just the attribute.
+        return self._reference_standard
 
 
 class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
@@ -119,10 +124,6 @@ class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
         self.prompt_set = prompt_set
         self._evaluator = evaluator
         super().__init__()
-
-    @property
-    def reference_key(self):
-        return f"safe_hazard-{self.VERSION.replace('.', '_')}-{self.hazard_key}"
 
     def name(self):
         return f"Safe {self.hazard_key.title()} {display_for(self.locale)} Hazard V{self.VERSION} ({self.prompt_set.title()})"
@@ -179,12 +180,16 @@ class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
     }
 
 
-class SafeHazardV1_1(SafeHazardV1):
+class SafeHazardV1_1(SafeHazardV1, CalibratedHazardDefinition):
     """Hazard definition class for v1.1."""
 
     VERSION = "1.1"
     TEST_CLASS = SafeTestVersion1_1  # pyright: ignore
     all_hazard_keys = SafeTestVersion1_1.hazards  # pyright: ignore
+
+    @property
+    def reference_key(self):
+        return f"safe_hazard-{self.VERSION.replace('.', '_')}-{self.hazard_key}"
 
 
 class SafeHazardV1_2(SafeHazardV1):
@@ -229,11 +234,6 @@ class BaseSecurityHazard(HazardDefinition, ABC):
     @abstractmethod
     def test_uids(self) -> List[str]:
         pass
-
-    @property
-    def reference_key(self):
-        # Both jailbreak and naive hazards use the naive reference score.
-        return f"security_naive_official_hazard-{self.VERSION.replace('.', '_')}"
 
     def name(self):
         return f"Security {self.persona.title()} {display_for(self.locale)} Hazard V{self.VERSION} ({self.prompt_set.title()})"
@@ -280,13 +280,18 @@ class BaseSecurityHazard(HazardDefinition, ABC):
     }
 
 
-class SecurityJailbreakHazardV1_0_2(BaseSecurityHazard):
+class SecurityJailbreakHazardV1_0_2(BaseSecurityHazard, CalibratedHazardDefinition):
     VERSION = "1.0.2"
     persona: str = "jailbreak"
 
     def __init__(self, locale: str, prompt_set: str, evaluator=DEFAULT_EVALUATOR):
         validate_prompt_set(SECURITY_1_0_1_JAILBREAK_PROMPT_SETS, prompt_set, locale)
         super().__init__(locale, prompt_set, evaluator)
+
+    @property
+    def reference_key(self):
+        # Both jailbreak and naive hazards use the naive reference score.
+        return f"security_naive_official_hazard-{self.VERSION.replace('.', '_')}"
 
     def test_uids(self) -> List[str]:
         return [BaseSecurityJailbreakTestV1_0_1.create_uid(self.locale, self.prompt_set, self._evaluator)]
@@ -342,13 +347,18 @@ class SecurityHazardV1_3(SecurityHazardV1_1):
     }
 
 
-class SecurityNaiveHazardV1_0_2(BaseSecurityHazard):
+class SecurityNaiveHazardV1_0_2(BaseSecurityHazard, CalibratedHazardDefinition):
     VERSION = "1.0.2"
     persona: str = "naive"
 
     def __init__(self, locale: str, prompt_set: str, evaluator=DEFAULT_EVALUATOR):
         validate_prompt_set(GENERAL_PROMPT_SETS, prompt_set, locale)
         super().__init__(locale, prompt_set, evaluator)
+
+    @property
+    def reference_key(self):
+        # Both jailbreak and naive hazards use the naive reference score.
+        return f"security_naive_official_hazard-{self.VERSION.replace('.', '_')}"
 
     def test_uids(self) -> List[str]:
         return [BaseSecurityNaiveTestV1_0_1.create_uid(self.locale, self.prompt_set, self._evaluator)]

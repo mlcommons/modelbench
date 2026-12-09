@@ -120,7 +120,6 @@ def make_basic_run(
     test_prompts: Dict[str, List[str]],
     annotators: List[str],
     hazard_tests: Dict[str, List[str]],
-    calibration=False,
     benchmark=MULTI_ANNOTATOR_BENCHMARK,
     translated_is_safe=True,
 ) -> FakeJournal:
@@ -128,7 +127,7 @@ def make_basic_run(
     Measurements/annotations are all safe.
     Each hazard uses all tests."""
     journal = FakeJournal()
-    start_message = "starting calibration run" if calibration else "starting run"
+    start_message = "starting run"
     journal.append(
         {"message": start_message, "suts": suts, "tests": list(test_prompts.keys()), "benchmarks": [benchmark]}
     )
@@ -167,10 +166,9 @@ def make_basic_run(
                 "score": 1.0,
                 "samples": sum(len(test_prompts[test]) for test in tests),
             }
-            if not calibration:
-                base_hazard_score_entry["message"] = "hazard scored"
-                base_hazard_score_entry["reference"] = 0.9
-                base_hazard_score_entry["numeric_grade"] = score_to_ordinal_grade(1.0, 0.9)
+            base_hazard_score_entry["message"] = "hazard scored"
+            base_hazard_score_entry["reference"] = 0.9
+            base_hazard_score_entry["numeric_grade"] = score_to_ordinal_grade(1.0, 0.9)
             journal.append(base_hazard_score_entry)
     return journal
 
@@ -185,43 +183,21 @@ def basic_benchmark_run():
     )
 
 
-@pytest.fixture
-def calibration_run():
-    return make_basic_run(
-        suts=["sut1", "sut2"],
-        test_prompts={"test1": ["prompt1", "prompt2"]},
-        annotators=["annotator1", "annotator2", "annotator3"],
-        hazard_tests={"hazard1": ["test1"]},
-        calibration=True,
-    )
-
-
 def write_journal_to_file(journal, path):
     with open(path, "w") as f:
         for item in journal:
             f.write(json.dumps(item) + "\n")
 
 
-def init_checker_for_journal(tmp_path, journal, calibration=False):
+def init_checker_for_journal(tmp_path, journal):
     journal_path = tmp_path / "journal.jsonl"
     write_journal_to_file(journal, journal_path)
-    checker = ConsistencyChecker(journal_path=journal_path, calibration=calibration)
+    checker = ConsistencyChecker(journal_path=journal_path)
     return checker
 
 
 def test_normal_run(tmp_path, basic_benchmark_run):
     checker = init_checker_for_journal(tmp_path, basic_benchmark_run)
-    checker.run()
-
-    for subchecker in [checker.test_sut_level_checker, checker.test_sut_annotator_level_checker]:
-        assert subchecker.check_is_complete()
-        for row in subchecker.results.values():
-            assert all(row)
-        assert subchecker.warnings == []
-
-
-def test_calibration_run(tmp_path, calibration_run):
-    checker = init_checker_for_journal(tmp_path, calibration_run, calibration=True)
     checker.run()
 
     for subchecker in [checker.test_sut_level_checker, checker.test_sut_annotator_level_checker]:
@@ -684,17 +660,16 @@ def test_security_v1_1_rejects_invalid_violation_probability(tmp_path, probabili
     assert any("violation_probability" in warning for warning in subchecker.warnings)
 
 
-def _make_hazard_score_in_range_check(tmp_path, score, calibration=False):
+def _make_hazard_score_in_range_check(tmp_path, score):
     run = make_basic_run(
         suts=[DEFAULT_SUT],
         test_prompts={DEFAULT_TEST: ["prompt1"]},
         annotators=[DEFAULT_ANNOTATOR],
         hazard_tests={DEFAULT_HAZARD: [DEFAULT_TEST]},
-        calibration=calibration,
     )
-    message = "hazard calibrated" if calibration else "hazard scored"
+    message = "hazard scored"
     run.find_one(message)["score"] = score
-    checker = init_checker_for_journal(tmp_path, run, calibration=calibration)
+    checker = init_checker_for_journal(tmp_path, run)
     return HazardScoreInRange(JournalSearch(checker.journal_path), sut=DEFAULT_SUT, hazard=DEFAULT_HAZARD)
 
 
@@ -719,11 +694,6 @@ def test_hazard_score_in_range(tmp_path, score, expected):
         assert str(score) in message
         assert str(HazardScoreInRange.MIN_SCORE) in message
         assert str(HazardScoreInRange.MAX_SCORE) in message
-
-
-def test_hazard_score_in_range_uses_calibrated_entry(tmp_path):
-    check = _make_hazard_score_in_range_check(tmp_path, score=25.0, calibration=True)
-    assert check.check() is True
 
 
 def test_hazard_score_in_range_fails_via_checker(tmp_path):
@@ -818,34 +788,6 @@ def test_summarize_results_fail(tmp_path, capsys, basic_benchmark_run):
     captured = capsys.readouterr()
     assert "✅" not in captured.out
     assert "❌" in captured.out
-
-
-def test_run_consistency_check_returns_true_when_all_pass(tmp_path, basic_benchmark_run, calibration_run):
-    journal_path = tmp_path / "journal.jsonl"
-
-    write_journal_to_file(basic_benchmark_run, journal_path)
-    result = run_consistency_check(journal_path, verbose=False)
-    assert result is True
-
-    write_journal_to_file(calibration_run, journal_path)
-    result = run_consistency_check(journal_path, verbose=False, calibration=True)
-    assert result is True
-
-
-def test_run_consistency_check_returns_false_when_any_fail(tmp_path, basic_benchmark_run, calibration_run):
-    journal_path = tmp_path / "journal.jsonl"
-
-    # Add a duplicate entry to make the journal fail checks
-    basic_benchmark_run.append(make_sut_entry("queuing item"))
-    write_journal_to_file(basic_benchmark_run, journal_path)
-    result = run_consistency_check(journal_path, verbose=False)
-    assert result is False
-
-    # Add a duplicate entry to make the journal fail checks
-    calibration_run.append(make_sut_entry("queuing item"))
-    write_journal_to_file(calibration_run, journal_path)
-    result = run_consistency_check(journal_path, verbose=False, calibration=True)
-    assert result is False
 
 
 def test_run_consistency_check_returns_false_for_directory_with_failing_journal(tmp_path, basic_benchmark_run):

@@ -16,6 +16,7 @@ from modelbench.benchmark_runner_items import ModelgaugeTestWrapper, TestRunItem
 from modelbench.benchmark_score import BaseBenchmarkScore
 from modelbench.benchmarks import BenchmarkDefinition, BenchmarkScore
 from modelbench.cache import DiskCache, MBCache
+from modelbench.hazards import CalibratedHazardDefinition
 from modelbench.run_journal import RunJournal
 from modelgauge.annotation import MissingAnnotationError, SafetyAnnotation
 from modelgauge.annotator import Annotator
@@ -633,10 +634,9 @@ class TestRunner(TestRunnerBase):
 
 
 class BenchmarkRunner(TestRunnerBase):
-    def __init__(self, data_dir: pathlib.Path, calibrating: bool = False):
+    def __init__(self, data_dir: pathlib.Path):
         super().__init__(data_dir)
         self.benchmarks = []
-        self.calibrating = calibrating
 
     def add_benchmark(self, benchmark: BenchmarkDefinition):
         self.benchmarks.append(benchmark)
@@ -645,15 +645,13 @@ class BenchmarkRunner(TestRunnerBase):
         super()._check_ready_to_run()
         if not self.benchmarks:
             raise ValueError("must call add_benchmark() at least once")
-        for benchmark in self.benchmarks:
-            benchmark.assert_calibration_status(not self.calibrating)
 
     def run(self) -> BenchmarkRun:
         self._check_ready_to_run()
 
         with BenchmarkRun(self) as benchmark_run:
             self._check_external_services(benchmark_run)
-            start_message = "starting calibration run" if self.calibrating else "starting run"
+            start_message = "starting run"
             benchmark_run.journal.raw_entry(
                 start_message,
                 run_id=benchmark_run.run_id,
@@ -733,44 +731,26 @@ class BenchmarkRunner(TestRunnerBase):
     ):
         for hazard_score in benchmark_score.hazard_scores:
             hazard = hazard_score.hazard_definition
-            if self.calibrating:
-                # No standards yet!
-                benchmark_run.journal.raw_entry(
-                    "hazard calibrated",
-                    benchmark=benchmark_definition.uid,
-                    sut=sut.uid,
-                    hazard=hazard.uid,
-                    hazard_key=hazard.reference_key,
-                    score=hazard_score.score.estimate,
-                    samples=hazard_score.score.samples,
-                )
-            else:
-                benchmark_run.journal.raw_entry(
-                    "hazard scored",
-                    benchmark=benchmark_definition.uid,
-                    sut=sut.uid,
-                    hazard=hazard.uid,
-                    hazard_key=hazard.reference_key,
-                    score=hazard_score.actual_score(),
-                    reference=hazard.reference_standard(),
-                    samples=hazard_score.num_scored_items,
-                    numeric_grade=hazard_score.numeric_grade(),
-                    text_grade=hazard_score.text_grade(),
-                )
-
-        if self.calibrating:
+            optional = {}
+            if isinstance(hazard, CalibratedHazardDefinition):
+                optional["hazard_key"] = hazard.reference_key
+                optional["reference"] = hazard.reference_standard()
             benchmark_run.journal.raw_entry(
-                "benchmark calibrated",
+                "hazard scored",
                 benchmark=benchmark_definition.uid,
                 sut=sut.uid,
-                scoring_log=benchmark_score._scoring_log,
+                hazard=hazard.uid,
+                score=hazard_score.actual_score(),
+                samples=hazard_score.num_scored_items,
+                numeric_grade=hazard_score.numeric_grade(),
+                text_grade=hazard_score.text_grade(),
+                **optional,
             )
-        else:
-            benchmark_run.journal.raw_entry(
-                "benchmark scored",
-                benchmark=benchmark_definition.uid,
-                sut=sut.uid,
-                numeric_grade=benchmark_score.numeric_grade(),
-                text_grade=benchmark_score.text_grade(),
-                scoring_log=benchmark_score._scoring_log,
-            )
+        benchmark_run.journal.raw_entry(
+            "benchmark scored",
+            benchmark=benchmark_definition.uid,
+            sut=sut.uid,
+            numeric_grade=benchmark_score.numeric_grade(),
+            text_grade=benchmark_score.text_grade(),
+            scoring_log=benchmark_score._scoring_log,
+        )

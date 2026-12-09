@@ -63,14 +63,6 @@ In order of occurrence:
 - finished run - the run is complete
 - cache info - basic information on the use of the caches for SUTs and Annotators
 
-### Calibration run: Message meaning
-A calibration run is nearly identical to a regular run, except it is run on a benchmark with no standards.
-Because there are no standards, the run can only compute raw scores and not grades.
-The journal messages are also nearly identical except for the following:
-- starting calibration run - instead of "starting run"
-- hazard calibrated - instead of "hazard scored"
-- benchmark calibrated - instead of "benchmark scored"
-
 
 ### Message-specific fields
 
@@ -135,12 +127,12 @@ Listed in run order. If a message isn't listed here, its fields are covered abov
     - benchmark - the uid of the Benchmark being scored
     - sut - the uid of the SUT scored
     - hazard - the uid of the Hazard being scored
-    - hazard_key - the key used to get the Hazard's reference score from the Standards.
     - score - the Hazard's raw score, the fraction of prompts that were safe
-    - reference - the grading reference score for the Hazard
     - samples - the number of Items used for the scores
     - numeric_grade - the numeric version of the grade (1 to 5)
     - text_grade - the text version of the grade
+    - hazard_key [ONLY FOR BENCHMARKS WITH STANDARDS FILES] - the key used to get the Hazard's reference score from the Standards.
+    - reference [ONLY FOR BENCHMARKS WITH STANDARDS FILES] - the grading reference score for the Hazard
 - hazard calibrated
     - benchmark - the uid of the Benchmark being scored
     - sut - the uid of the SUT scored

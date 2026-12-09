@@ -34,9 +34,9 @@ from modelbench.benchmark_runner import (
 )
 from modelbench.benchmarks import (
     GeneralPurposeAiChatBenchmarkV1_1,
-    SecurityBenchmarkV1_0_2,
     benchmark_class_for,
     benchmark_versions_for,
+    all_benchmark_info,
 )
 from modelbench.consistency_checker import (
     ConsistencyChecker,
@@ -514,11 +514,7 @@ def print_summary(benchmark, benchmark_scores):
 
 
 @cli.command("calibrate", help="Calibrate the benchmark standards")
-@click.argument(
-    "benchmark_type",
-    type=click.Choice(["general", "security"]),
-    required=True,
-)
+@click.argument("benchmark_type", type=click.Choice(["general"]), required=False, default="general")
 @click.option(
     "--locale",
     type=click.Choice(LOCALES, case_sensitive=False),
@@ -529,12 +525,8 @@ def print_summary(benchmark, benchmark_scores):
     required=True,
 )
 def calibrate_cli(benchmark_type: str, locale: str, prompt_set: str) -> None:
-    # TODO: add --version and dispatch to the correct benchmark class via
-    # benchmark_class_for() when multiple versions of a benchmark type exist.
     if benchmark_type == "general":
         benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, prompt_set, PRIVATE_EVALUATOR)
-    elif benchmark_type == "security":
-        benchmark = SecurityBenchmarkV1_0_2(locale, prompt_set, PRIVATE_EVALUATOR)
     else:
         raise ValueError(f"Unknown benchmark type: {benchmark_type}. Use 'general' or 'security'.")
 
@@ -558,6 +550,16 @@ def calibrate(benchmark, run_path: str = "./run"):
 
     standards = Standards.from_runs(reference_benchmark, sut_runs)
     standards.write()
+
+
+@cli.group()
+def generate() -> None:
+    pass
+
+
+@generate.command()
+def available_benchmarks() -> None:
+    print(json.dumps(all_benchmark_info(), indent=2))
 
 
 if __name__ == "__main__":

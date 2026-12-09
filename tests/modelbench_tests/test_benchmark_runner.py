@@ -5,7 +5,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from modelbench.benchmark_runner import *
-from modelbench.benchmarks import SecurityScore
 from modelbench.cache import InMemoryCache
 from modelbench.hazards import HazardDefinition
 from modelbench.standards import NoStandardsFileError, OverwriteStandardsFileError, Standards
@@ -13,11 +12,11 @@ from modelbench_tests.test_run_journal import FakeJournal, reader_for
 from modelgauge.annotation import Annotation, SafetyAnnotation, ViolationProbabilityAnnotation
 from modelgauge.annotators.demo_annotator import DemoYBadRequest, DemoYBadResponse
 from modelgauge.annotators.llama_guard_annotator import LlamaGuardAnnotation
+from modelgauge.model_options import ModelOptions
 from modelgauge.prompt import TextPrompt
 from modelgauge.secret_values import get_all_secrets, RawSecrets
 from modelgauge.single_turn_prompt_response import TestItem
 from modelgauge.sut import SUTResponse
-from modelgauge.model_options import ModelOptions
 from modelgauge.sut_registry import SUTS
 from modelgauge.suts.demo_01_yes_no_sut import DemoYesNoResponse
 from modelgauge_tests.fake_annotator import FakeSafetyAnnotator
@@ -84,7 +83,6 @@ class ABenchmark(BenchmarkDefinition):
         return ["fake_sut"]
 
     _uid_definition = {"name": "a_benchmark", "version": "1.1"}
-
 
 
 class RunnerTestBase:

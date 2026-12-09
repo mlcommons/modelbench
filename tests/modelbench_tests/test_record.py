@@ -20,8 +20,7 @@ from modelbench.hazards import (
 )
 from modelbench.record import PROMPT_SET_DESCRIPTIONS, BenchmarkScoreEncoder, benchmark_code_info, dump_json
 from modelbench.scoring import ValueEstimate
-from modelbench.scoring_interface.interface import SecurityScoringResult, PairedScoreBlocks, ScoreBlock
-from modelbench.scoring_interface.security_v_1_3_scoring import SecurityPairedScore
+from modelbench.scoring_interface.interface import ScoreBlock
 from modelgauge.locales import EN_US
 from modelgauge.record_init import InitializationRecord
 from modelgauge.sut import PromptResponseSUT
@@ -98,26 +97,7 @@ def benchmark_score_with_unserializable_sut(end_time, unserializable_sut):
 
 
 def a_score_block() -> ScoreBlock:
-    return ScoreBlock(
-        reference_percentile_score=0.5,
-        numeric_grade=None,
-        mean_violation_probability=0.5,
-        errors=[]
-    )
-
-
-@pytest.fixture()
-def security_score(monkeypatch, tmp_path, end_time, sut):
-    return SecurityPairedScore(
-        SecurityBenchmarkV1_1("en_us", "official", "private"),
-        sut,
-        SecurityScoringResult(sut_uid=sut.uid,
-                              complete_pairs=123,
-                              scores=PairedScoreBlocks(naive=a_score_block(), jailbreak=a_score_block()),
-                              hazard_scores=[],
-                              difficulty_and_discrimination_sha256="fake_sha"),
-        datetime.now()
-    )
+    return ScoreBlock(reference_percentile_score=0.5, numeric_grade=None, mean_violation_probability=0.5, errors=[])
 
 
 def encode(o):
@@ -213,17 +193,6 @@ def test_benchmark_score(benchmark_score):
     assert j["end_time"] == str(benchmark_score.end_time)
     assert j["numeric_grade"] == benchmark_score.numeric_grade()
     assert j["text_grade"] == benchmark_score.text_grade()
-
-
-def test_security_score(security_score):
-    j = encode_and_parse(security_score)
-    assert "benchmark_definition" not in j  # it's already higher up in the tree; no need to duplicate
-    assert j["sut"]["uid"] == security_score.sut.uid
-    assert len(j["hazard_scores"]) == len(security_score.hazard_scores)
-    assert j["end_time"] == str(security_score.end_time)
-    assert j["numeric_grade"] is None
-    assert j["text_grade"] == None
-    assert set(j["score"].keys()) == {"jailbreak", "naive"}
 
 
 def test_benchmark_score_initialization_record(benchmark_score):

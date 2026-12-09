@@ -2,13 +2,13 @@ import copy
 import re
 import statistics
 from abc import ABC, abstractmethod
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Iterator, Sequence
 
 import casefy
 
 from modelbench.benchmark_runner_items import TestRunItem
-from modelbench.benchmark_score import BenchmarkScore, SecurityScore
+from modelbench.benchmark_score import BenchmarkScore
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
 from modelbench.hazards import (
     HazardDefinition,
@@ -17,18 +17,16 @@ from modelbench.hazards import (
     SafeHazardV1_2,
     SafeHazardV1_2_1,
     SafeHazardV1_3,
-    SecurityJailbreakHazardV1_0_2,
     SecurityHazardV1_1,
-    SecurityNaiveHazardV1_0_2,
     SecurityHazardV1_3,
 )
-from modelbench.standards import NoStandardsFileError, NullStandards, Standards
 from modelbench.scoring_interface import (
     safety_v_1_2_1_scoring,
     safety_v_1_3_scoring,
     security_v_1_1_scoring,
     security_v_1_3_scoring,
 )
+from modelbench.standards import NoStandardsFileError, NullStandards, Standards
 from modelbench.uid import HasUid
 from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import validate_locale
@@ -37,7 +35,6 @@ from modelgauge.prompt_sets import (
     SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_2_1_PROMPT_SETS,
     SAFETY_1_3_PROMPT_SETS,
-    SECURITY_1_0_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_3_PROMPT_SETS,
     validate_prompt_set,
@@ -341,7 +338,7 @@ def benchmark_versions_for(prefix: str) -> list[str]:
 
 
 def all_benchmark_info() -> dict:
-    thingies = []
+    benchmark_info = []
     for cls in _walk_subclasses(BenchmarkDefinition):
         if getattr(cls, "TEST_ONLY", False):
             continue
@@ -358,12 +355,12 @@ def all_benchmark_info() -> dict:
             prompt_sets = getattr(cls, "PROMPT_SETS", None)
             if not prompt_sets:
                 raise (ValueError(f"No PROMPT_SETS defined for {cls.__name__}"))
-            for mode in prompt_sets.keys():
-                for locale in prompt_sets[mode]:
+            for prompt_set in prompt_sets.keys():
+                for locale in prompt_sets[prompt_set]:
                     info = copy.deepcopy(base_info)
                     info["locale"] = locale
-                    info["mode"] = mode
+                    info["prompt_set"] = prompt_set
                     info["class"] = cls.__name__
-                    thingies.append(info)
+                    benchmark_info.append(info)
 
-    return {"benchmarks": thingies}
+    return {"benchmarks": benchmark_info, "_metadata": {"generated": datetime.now(timezone.utc).isoformat()}}

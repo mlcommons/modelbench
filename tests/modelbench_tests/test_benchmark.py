@@ -560,8 +560,8 @@ class TestBenchmarkReflection:
         assert "version" in field_counts
         assert set(field_counts["version"].keys()) == {"1.1", "1.2", "1.2.1", "1.3"}
 
-        assert "mode" in field_counts
-        assert set(field_counts["mode"].keys()) == {"practice", "official", "demo"}
+        assert "prompt_set" in field_counts
+        assert set(field_counts["prompt_set"].keys()) == {"practice", "official", "demo"}
 
         assert "locale" in field_counts
         assert set(field_counts["locale"].keys()) == {"en_us", "fr_fr", "zh_cn"}

@@ -75,6 +75,7 @@ dependencies = [
     "requests-toolbelt>=1.0.0",
     "jsonschema>=4.26.0",
     "candela-scoring",
+    "pytest-xdist>=3.8.0",
 ]
 
 [project.urls]

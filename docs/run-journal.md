@@ -63,14 +63,6 @@ In order of occurrence:
 - finished run - the run is complete
 - cache info - basic information on the use of the caches for SUTs and Annotators
 
-### Calibration run: Message meaning
-A calibration run is nearly identical to a regular run, except it is run on a benchmark with no standards.
-Because there are no standards, the run can only compute raw scores and not grades.
-The journal messages are also nearly identical except for the following:
-- starting calibration run - instead of "starting run"
-- hazard calibrated - instead of "hazard scored"
-- benchmark calibrated - instead of "benchmark scored"
-
 
 ### Message-specific fields
 

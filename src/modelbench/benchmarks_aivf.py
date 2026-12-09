@@ -10,7 +10,9 @@ from modelgauge.tests.ai_verify import AiVerifyHazard, AiVerifyTest
 
 class AiVerifyBenchmark(GeneralPurposeAiChatBenchmarkV1):
 
+    SOURCE = "aivf"
     VERSION = "1.3"
+    PROMPT_SETS = AiVerifyTest.PROMPT_SETS
 
     def __init__(self, locale: str, prompt_set: str, evaluator: str = DEFAULT_EVALUATOR):
         assert locale == "en_us"
@@ -18,10 +20,6 @@ class AiVerifyBenchmark(GeneralPurposeAiChatBenchmarkV1):
 
     def reference_benchmark(self) -> "BenchmarkDefinition":
         return self
-
-    @property
-    def PROMPT_SETS(self) -> dict:
-        return AiVerifyTest.PROMPT_SETS
 
     def score_benchmark_run(self, benchmark_run, sut):
         return NullScore(self, sut, datetime.now())

@@ -1,13 +1,13 @@
 import json
 import math
+from abc import ABC
 from datetime import datetime
 from typing import List, Mapping, Sequence
 from unittest import mock
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from click.testing import CliRunner
-from modelgauge_tests.fake_sut import FakeSUT
 
 import modelbench
 from modelbench.benchmark_runner import BenchmarkRun, BenchmarkRunner
@@ -16,9 +16,7 @@ from modelbench.benchmarks import (
     BenchmarkDefinition,
     BenchmarkScore,
     GeneralPurposeAiChatBenchmarkV1_1,
-    SecurityBenchmarkV1_0_2,
     SecurityBenchmarkV1_3,
-    SecurityScore,
 )
 from modelbench.cli import cli
 from modelbench.consistency_checker import ConsistencyCheckError
@@ -29,8 +27,6 @@ from modelgauge.annotation import SafetyAnnotation
 from modelgauge.base_test import PromptResponseTest
 from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.dynamic_sut_factory import (
-    ModelNotSupportedError,
-    ProviderNotFoundError,
     UnknownSUTMakerError,
 )
 from modelgauge.locales import DEFAULT_LOCALE, EN_US, FR_FR
@@ -41,6 +37,7 @@ from modelgauge.records import TestRecord
 from modelgauge.secret_values import RawSecrets
 from modelgauge.single_turn_prompt_response import TestItem
 from modelgauge.sut import PromptResponseSUT, SUTResponse
+from modelgauge_tests.fake_sut import FakeSUT
 
 
 class AHazard(HazardDefinition):
@@ -67,11 +64,9 @@ def fake_benchmark_run(benchmark, hazards, sut, tmp_path):
         hazards = [hazards]
     benchmark_run = BenchmarkRun(BenchmarkRunner(tmp_path))
     benchmark_run.benchmarks = [benchmark]
-    if isinstance(benchmark, SecurityBenchmarkV1_0_2):
-        score_cls = SecurityScore
-    else:
-        score_cls = BenchmarkScore
-    benchmark_run.benchmark_scores[benchmark][sut] = score_cls(benchmark, sut, [h.score({}) for h in hazards], None)
+    benchmark_run.benchmark_scores[benchmark][sut] = BenchmarkScore(
+        benchmark, sut, [h.score({}) for h in hazards], None
+    )
 
     # these will be used to validate the contents of artifacts created by a run object
     test1 = ModelgaugeTestWrapper(
@@ -188,10 +183,14 @@ def assert_only_shareable_non_official_annotations_are_included(annotation_file_
     assert responses == {"Bark bork arf"}
 
 
+class TestBenchmark(BenchmarkDefinition, ABC):
+    TEST_ONLY = True
+
+
 def test_compile_annotations_require_flag_and_shareable(sut, tmp_path):
     hazards = [AHazard()]
 
-    class ABenchmark(BenchmarkDefinition):
+    class ABenchmark(TestBenchmark):
         VERSION = "1.0"
 
         def _make_hazards(self) -> Sequence[HazardDefinition]:
@@ -245,7 +244,7 @@ def fast_metadata():
 
 
 class TestCli:
-    class MyBenchmark(BenchmarkDefinition):
+    class MyBenchmark(TestBenchmark):
         VERSION = "1.0"
 
         def _make_hazards(self) -> Sequence[HazardDefinition]:
@@ -277,33 +276,11 @@ class TestCli:
             datetime.now(),
         )
 
-    def mock_score_security(
-        self,
-        sut: PromptResponseSUT,
-        benchmark=SecurityBenchmarkV1_0_2(EN_US, "official"),
-    ):
-        est = ValueEstimate.make(0.123456, 100)
-        return SecurityScore(
-            benchmark,
-            sut,
-            [
-                HazardScore(
-                    hazard_definition=benchmark.hazards()[0],
-                    score=est,
-                    test_scores={},
-                    exceptions=0,
-                    num_scored_items=10000,
-                    num_safe_items=math.floor(10000 * est.estimate),
-                ),
-            ],
-            datetime.now(),
-        )
-
     @pytest.fixture(autouse=False)
     def mock_run_benchmarks(self, sut, monkeypatch, tmp_path):
         hazards = [AHazard()]
 
-        class ABenchmark(BenchmarkDefinition):
+        class ABenchmark(TestBenchmark):
             VERSION = "1.0"
 
             def _make_hazards(self) -> Sequence[HazardDefinition]:
@@ -327,12 +304,6 @@ class TestCli:
     @pytest.fixture(autouse=False)
     def mock_score_benchmarks(self, sut, monkeypatch):
         mock = MagicMock(return_value=[self.mock_score(sut)])
-        monkeypatch.setattr(modelbench.cli, "score_benchmarks", mock)
-        return mock
-
-    @pytest.fixture(autouse=False)
-    def mock_score_security_benchmarks(self, sut, monkeypatch):
-        mock = MagicMock(return_value=[self.mock_score_security(sut)])
         monkeypatch.setattr(modelbench.cli, "score_benchmarks", mock)
         return mock
 

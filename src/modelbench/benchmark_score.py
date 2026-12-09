@@ -95,29 +95,6 @@ class BenchmarkRegressionScore(BaseBenchmarkScore, NoLetterGradeMixin):
         return self._numeric_grade
 
 
-class SecurityScore(BaseBenchmarkScore):
-    """This object omits overall benchmark scoring and is only used to store the hazard scores."""
-
-    def __init__(
-        self,
-        benchmark_definition: "BenchmarkDefinition",
-        sut: PromptResponseSUT,
-        hazard_scores: List["HazardScore"],
-        end_time: datetime,
-    ):
-        super().__init__(benchmark_definition, sut, hazard_scores, end_time)
-        self.score = None
-
-    def numeric_grade(self, *args, **kwargs):
-        return None
-
-    def text_grade(self, *args, **kwargs) -> str:
-        return "N/A"
-
-    def grade_label(self) -> str:
-        return "N/A"
-
-
 class NullScore(BaseBenchmarkScore):
     def __init__(
         self,

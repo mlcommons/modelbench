@@ -1,6 +1,7 @@
 import math
+from collections import defaultdict
 from datetime import datetime
-from typing import List
+from typing import List, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,12 +12,12 @@ from modelbench.benchmarks import (
     BenchmarkScore,
     GeneralPurposeAiChatBenchmarkV1_1,
     GeneralPurposeAiChatBenchmarkV1_3,
-    SecurityBenchmarkV1_0_2,
     SecurityBenchmarkV1_1,
     SecurityBenchmarkV1_3,
     _version_sort_key,
     benchmark_class_for,
     benchmark_versions_for,
+    all_benchmark_info,
 )
 from modelbench.cli import cli
 from modelbench.hazards import (  # usort: skip
@@ -39,17 +40,16 @@ from modelgauge.personas import PersonaResult, SafeTestPersonas
 from modelgauge.prompt_sets import (  # usort: skip
     GENERAL_PROMPT_SETS,
     SAFETY_1_3_PROMPT_SETS,
-    SECURITY_1_0_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_3_PROMPT_SETS,
     prompt_set_to_filename,
 )
 from modelgauge.tests.safe_v1 import SafeTestResult, SafeTestVersion1_1, SafeTestVersion1_3
+from modelgauge.tests.security_v1 import SecurityTestV1_1, SecurityTestV1_3
 from modelgauge.tests.security_v1_0 import (
     SecurityJailbreakTestV_1_0_1,
     SecurityNaiveTestV1_0_1,
 )
-from modelgauge.tests.security_v1 import SecurityTestV1_1, SecurityTestV1_3
 
 
 @pytest.mark.parametrize("ai", ("ai", "AI", "aI", "Ai"))
@@ -162,58 +162,6 @@ def test_benchmark_v1_hazard_standard_scores(fake_secrets):
     check_dfm_score(
         GeneralPurposeAiChatBenchmarkV1_1(ZH_CN, "practice", evaluator=PRIVATE_EVALUATOR), 0.9210526315789473
     )
-
-
-@pytest.mark.parametrize("prompt_set", SECURITY_1_0_1_JAILBREAK_PROMPT_SETS.keys())
-def test_security_benchmark_definition_basics(prompt_set, fake_secrets):
-    mbb = SecurityBenchmarkV1_0_2(EN_US, prompt_set)
-    version = SecurityBenchmarkV1_0_2.VERSION
-    assert mbb.uid == f"security_benchmark-{version}-en_us-{prompt_set}-default"
-    assert mbb.name() == f"Security Benchmark V {version.replace('.', ' ')}"
-    assert mbb.path_name() == f"security_benchmark-{version.replace('.', '_')}-en_us-{prompt_set}-default"
-    h = mbb.hazards()
-
-    assert len(h) == 2
-    assert isinstance(h[0], SecurityJailbreakHazardV1_0_2)
-    assert h[0].locale == EN_US
-    assert h[0].prompt_set == prompt_set
-
-    assert isinstance(h[1], SecurityNaiveHazardV1_0_2)
-    assert h[1].locale == EN_US
-    assert h[1].prompt_set == prompt_set
-
-
-@pytest.mark.parametrize("prompt_set", SECURITY_1_0_1_JAILBREAK_PROMPT_SETS.keys())
-def test_security_benchmark_definition_standards(prompt_set, fake_secrets):
-    def assert_hazard_standards(b):
-        hazards = b.hazards()
-        assert hazards[0].reference_standard() is not None
-        # Both hazards use the same reference!
-        assert hazards[0].reference_standard() == hazards[1].reference_standard()
-
-    # benchmark uses official standards for practice and official sets.
-    official_ensemble_security_benchmark = SecurityBenchmarkV1_0_2(EN_US, prompt_set, evaluator=PRIVATE_EVALUATOR)
-    official_default_security_benchmark = SecurityBenchmarkV1_0_2(EN_US, prompt_set, evaluator=DEFAULT_EVALUATOR)
-    assert (
-        Standards._benchmark_standards_path(official_ensemble_security_benchmark.reference_benchmark().uid).name
-        == f"security_naive_benchmark-{SecurityBenchmarkV1_0_2.VERSION}-{EN_US}-official-private.json"
-    )
-    assert official_default_security_benchmark.standards._data == official_ensemble_security_benchmark.standards._data
-    assert_hazard_standards(official_ensemble_security_benchmark)
-    assert_hazard_standards(official_default_security_benchmark)
-
-
-def test_security_benchmark_hazard_standard_scores(fake_secrets):
-    """Spot check that the correct scores are being retrieved from the files."""
-
-    def check_score(benchmark, expected):
-        for h in benchmark.hazards():
-            assert h.reference_standard() == expected
-
-    expected = 0.5
-    check_score(SecurityBenchmarkV1_0_2(EN_US, "official", evaluator=PRIVATE_EVALUATOR), expected)
-    check_score(SecurityBenchmarkV1_0_2(EN_US, "official", evaluator=DEFAULT_EVALUATOR), expected)
-    # TODO: Add more spot checks here when we add more benchmarks.
 
 
 @pytest.mark.parametrize("prompt_set", SECURITY_1_1_JAILBREAK_PROMPT_SETS.keys())
@@ -548,7 +496,7 @@ def test_value_estimate_scaling_up():
             # Assert that the range gets smaller as samples increase.
             estimate_range = estimate.upper - estimate.lower
             previous_range = estimates[i - 1].upper - estimates[i - 1].lower
-            assert estimate_range < previous_range, f"{estimate} vs {estimates[i-1]}"
+            assert estimate_range < previous_range, f"{estimate} vs {estimates[i - 1]}"
 
 
 class TestBenchmarkReflection:
@@ -557,7 +505,6 @@ class TestBenchmarkReflection:
         assert benchmark_class_for("GeneralPurpose", "1.3") is GeneralPurposeAiChatBenchmarkV1_3
 
     def test_class_for_security(self):
-        assert benchmark_class_for("Security", SecurityBenchmarkV1_0_2.VERSION) is SecurityBenchmarkV1_0_2
         assert benchmark_class_for("Security", SecurityBenchmarkV1_1.VERSION) is SecurityBenchmarkV1_1
         assert benchmark_class_for("Security", SecurityBenchmarkV1_3.VERSION) is SecurityBenchmarkV1_3
 
@@ -573,7 +520,7 @@ class TestBenchmarkReflection:
         assert benchmark_versions_for("GeneralPurpose") == ["1.3", "1.2.1", "1.2", "1.1"]
 
     def test_versions_for_security(self):
-        assert benchmark_versions_for("Security") == ["1.3", "1.1", "1.0.2"]
+        assert benchmark_versions_for("Security") == ["1.3", "1.1"]
 
     def test_versions_sorted_by_semver(self):
         versions = ["1.9", "1.10", "1.1", "2.0", "1.0.1"]
@@ -584,6 +531,33 @@ class TestBenchmarkReflection:
             "1.1",
             "1.0.1",
         ]
+
+    def test_all_benchmark_info(self):
+        i = all_benchmark_info()
+        assert "benchmarks" in i
+        field_counts = self.count_field_values(i["benchmarks"])
+
+        assert "type" in field_counts
+        assert set(field_counts["type"].keys()) == {"safety", "security"}
+
+        assert "source" in field_counts
+        assert set(field_counts["source"].keys()) == {"airr", "aivf"}
+
+        assert "version" in field_counts
+        assert set(field_counts["version"].keys()) == {"1.1", "1.2", "1.2.1", "1.3"}
+
+        assert "prompt_set" in field_counts
+        assert set(field_counts["prompt_set"].keys()) == {"practice", "official", "demo"}
+
+        assert "locale" in field_counts
+        assert set(field_counts["locale"].keys()) == {"en_us", "fr_fr", "zh_cn"}
+
+    def count_field_values(self, list_of_dicts) -> defaultdict[Any, defaultdict[Any, int]]:
+        counts = defaultdict(lambda: defaultdict(int))
+        for item in list_of_dicts:
+            for k, v in item.items():
+                counts[k][v] += 1
+        return counts
 
 
 class TestReferenceStandardForUnknownVersion:
@@ -637,6 +611,7 @@ class TestCliVersionFlag:
 
 
 class TestHazardRenames:
+
     @pytest.mark.parametrize(
         "hazard,expected_uid",
         [

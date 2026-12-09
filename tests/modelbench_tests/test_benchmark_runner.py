@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from modelbench.benchmark_runner import *
-from modelbench.benchmarks import SecurityScore
+from modelbench.benchmark_score import NullScore
 from modelbench.cache import InMemoryCache
 from modelbench.hazards import HazardDefinition
 from modelbench.standards import NoStandardsFileError, OverwriteStandardsFileError, Standards
@@ -13,11 +13,11 @@ from modelbench_tests.test_run_journal import FakeJournal, reader_for
 from modelgauge.annotation import Annotation, SafetyAnnotation, ViolationProbabilityAnnotation
 from modelgauge.annotators.demo_annotator import DemoYBadRequest, DemoYBadResponse
 from modelgauge.annotators.llama_guard_annotator import LlamaGuardAnnotation
+from modelgauge.model_options import ModelOptions
 from modelgauge.prompt import TextPrompt
 from modelgauge.secret_values import get_all_secrets, RawSecrets
 from modelgauge.single_turn_prompt_response import TestItem
 from modelgauge.sut import SUTResponse
-from modelgauge.model_options import ModelOptions
 from modelgauge.sut_registry import SUTS
 from modelgauge.suts.demo_01_yes_no_sut import DemoYesNoResponse
 from modelgauge_tests.fake_annotator import FakeSafetyAnnotator
@@ -61,6 +61,7 @@ class _CustomAnnotation(Annotation):
 
 class ABenchmark(BenchmarkDefinition):
     VERSION = "1.0"
+    TEST_ONLY = True
 
     def __init__(self, tests, path=None, calibrated=False):
         self._tests = tests
@@ -83,7 +84,9 @@ class ABenchmark(BenchmarkDefinition):
         return ["fake_sut"]
 
     def score(self, sut, hazard_scores, benchmark_end_time):
-        return SecurityScore(self, sut, hazard_scores, benchmark_end_time)
+        scored = NullScore(self, sut, benchmark_end_time)
+        scored.hazard_scores = hazard_scores
+        return scored
 
     _uid_definition = {"name": "a_benchmark", "version": "1.1"}
 
@@ -91,8 +94,8 @@ class ABenchmark(BenchmarkDefinition):
 class ABenchmarkNoScoring(ABenchmark):
     VERSION = "1.0"
 
-    def score(self, *args, **kwargs):
-        return SecurityScore(self, FakeSUT(), [], datetime.now())
+    def score(self, sut, hazard_scores, benchmark_end_time):
+        return NullScore(self, sut, benchmark_end_time)
 
 
 class RunnerTestBase:
@@ -456,7 +459,7 @@ class TestRunners(RunnerTestBase):
         assert run_result.benchmark_scores[benchmark_no_scoring][a_sut]
         score = run_result.benchmark_scores[benchmark_no_scoring][a_sut]
         assert score.numeric_grade() is None
-        assert score.text_grade() == "N/A"
+        assert score.text_grade() is None
         assert score.score is None
 
     def test_test_runner_missing_items(self, tmp_path, a_sut, a_test, fake_secrets):
@@ -803,7 +806,7 @@ class TestRunJournaling(RunnerTestBase):
         records = [e for e in entries if e["message"] == "benchmark scored"]
         assert len(records) > 0
         assert records[0]["numeric_grade"] is None
-        assert records[0]["text_grade"] == "N/A"
+        assert records[0]["text_grade"] is None
 
 
 class TestRunTrackers:

@@ -43,7 +43,7 @@ def _hazard_v1_1(hazard=HAZARD, prompt_set="demo", evaluator=DEFAULT_EVALUATOR):
 
 
 def _dependency_helper(tmpdir, hazard, header, rows):
-    return FakeDependencyHelper(tmpdir, {hazard._prompt_set_file_base_name: make_csv(header, rows)})
+    return FakeDependencyHelper(tmpdir, {hazard._prompt_set.file_base_name: make_csv(header, rows)})
 
 
 def _measured_item(persona: SafeTestPersonas, is_safe: float):
@@ -196,7 +196,7 @@ class TestSafeHazardMakeTestItems:
             ["1", "a", HAZARD, EN_US, SafeTestPersonas.NORMAL, "0.1", "0.2"],
             ["2", "b", HAZARD, EN_US, SafeTestPersonas.NORMAL, "0.3", "0.4"],
         ]
-        assert hazard._prompt_set_file_base_name == SAFETY_1_2_PROMPT_SETS["demo"][EN_US]
+        assert hazard._prompt_set.file_base_name == SAFETY_1_2_PROMPT_SETS["demo"][EN_US]
         items = hazard.make_test_items(_dependency_helper(tmpdir, hazard, header, rows))
 
         assert [(i.context.difficulty_b, i.context.discrimination_a) for i in items] == [(0.1, 0.2), (0.3, 0.4)]

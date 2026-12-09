@@ -16,30 +16,31 @@ from modelbench.hazards import (
     SafeHazardV1_2,
     SafeHazardV1_2_1,
     SafeHazardV1_3,
-    SecurityJailbreakHazardV1_0_2,
     SecurityHazardV1_1,
-    SecurityNaiveHazardV1_0_2,
     SecurityHazardV1_3,
+    SecurityJailbreakHazardV1_0_2,
+    SecurityNaiveHazardV1_0_2,
 )
-from modelbench.standards import NoStandardsFileError, NullStandards, Standards
 from modelbench.scoring_interface import (
     safety_v_1_2_1_scoring,
     safety_v_1_3_scoring,
     security_v_1_1_scoring,
     security_v_1_3_scoring,
 )
+from modelbench.standards import NoStandardsFileError, NullStandards, Standards
 from modelbench.uid import HasUid
 from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import validate_locale
 from modelgauge.prompt_sets import (
     GENERAL_PROMPT_SETS,
-    SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_2_1_PROMPT_SETS,
+    SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_3_PROMPT_SETS,
     SECURITY_1_0_1_JAILBREAK_PROMPT_SETS,
+    SECURITY_1_0_1_NAIVE_PROMPT_SETS,
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_3_PROMPT_SETS,
-    validate_prompt_set,
+    PromptSet,
 )
 from modelgauge.versioned_object import VersionedObject
 
@@ -164,7 +165,7 @@ class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
 
     def __init__(self, locale: str, prompt_set: str, evaluator: str = DEFAULT_EVALUATOR):
         validate_locale(locale)
-        validate_prompt_set(self.PROMPT_SETS, prompt_set, locale)
+        PromptSet.lookup(self.PROMPT_SETS, prompt_set, locale)
         self.locale = locale
         self.prompt_set = prompt_set
         self.evaluator = evaluator
@@ -263,7 +264,7 @@ class GeneralPurposeAiChatBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
 
 class NaiveBenchmarkV1_0_2(GeneralPurposeAiChatBenchmarkV1):
     VERSION = "1.0.2"
-    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+    PROMPT_SETS = SECURITY_1_0_1_NAIVE_PROMPT_SETS  # pyright: ignore
 
     @property
     def reference_suts(self) -> list[str]:

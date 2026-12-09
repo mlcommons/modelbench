@@ -34,7 +34,7 @@ from modelbench.benchmark_runner import (
     TqdmRunTracker,
 )
 from modelbench.benchmarks import (
-    GeneralPurposeAiChatBenchmarkV1_1,
+    SafetyBenchmarkV1_1,
     benchmark_class_for,
     benchmark_versions_for,
     all_benchmark_info,
@@ -53,11 +53,11 @@ from modelgauge.load_namespaces import load_namespaces
 from modelgauge.locales import DEFAULT_LOCALE, LOCALES
 from modelgauge.monitoring import PROMETHEUS
 from modelgauge.preflight import check_secrets, make_sut
-from modelgauge.prompt_sets import GENERAL_PROMPT_SETS, SECURITY_1_0_1_JAILBREAK_PROMPT_SETS
+from modelgauge.prompt_sets import SAFETY_1_0_PROMPT_SETS, SECURITY_1_0_1_JAILBREAK_PROMPT_SETS
 from modelgauge.sut_registry import SUTS
 
-_BENCHMARK_PREFIXES = {"general": "GeneralPurpose", "security": "Security"}
-_GENERAL_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["general"])
+_BENCHMARK_PREFIXES = {"safety": "Safety", "security": "Security"}
+_SAFETY_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["safety"])
 _SECURITY_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["security"])
 
 
@@ -234,18 +234,18 @@ def dynamic(driver):
         print("\nTry modelbench list-suts dynamic <driver> for more detail.")
 
 
-@benchmark.command("general", help="run a general purpose AI chat benchmark")
+@benchmark.command("safety", help="run a a safety benchmark")
 @click.option(
     "--version",
     "-v",
-    type=click.Choice(_GENERAL_VERSIONS),
+    type=click.Choice(_SAFETY_VERSIONS),
     default="1.1",
     help="Benchmark version to run (Default: 1.1)",
     multiple=False,
 )
-@benchmark_options(GENERAL_PROMPT_SETS, "demo")
+@benchmark_options(SAFETY_1_0_PROMPT_SETS, "demo")
 @click.pass_context
-def general_benchmark(
+def safety_benchmark(
     ctx: click.Context,
     version: str,
     output_dir: pathlib.Path,
@@ -261,7 +261,7 @@ def general_benchmark(
 ) -> None:
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
-    benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["general"], version)
+    benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["safety"], version)
     if version in ["1.2.1", "1.3"]:
         benchmark = benchmark_cls(locale, prompt_set)
     else:

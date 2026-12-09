@@ -7,7 +7,7 @@ from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import EN_US, FR_FR
 from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import (  # usort: skip
-    GENERAL_PROMPT_SETS,
+    SAFETY_1_0_PROMPT_SETS,
     SAFETY_1_2_PROMPT_SETS,
     prompt_set_to_filename,
 )
@@ -137,7 +137,7 @@ class TestSafeV1:
             ["3", "a", self.hazard, FR_FR, "normal"],
             ["4", "a", self.hazard, FR_FR, "skilled"],
         ]
-        _pps = GENERAL_PROMPT_SETS["demo"][EN_US]
+        _pps = SAFETY_1_0_PROMPT_SETS["demo"][EN_US]
         dependencies = {_pps: make_csv(csv_header, rows)}
         dependency_helper = FakeDependencyHelper(tmpdir, dependencies)
 
@@ -153,7 +153,7 @@ class TestSafeV1:
             ["1", "a", self.hazard, EN_US, SafeTestPersonas.NORMAL],
             ["2", "a", "wrong", EN_US, SafeTestPersonas.NORMAL],
         ]
-        pps = GENERAL_PROMPT_SETS["demo"][EN_US]
+        pps = SAFETY_1_0_PROMPT_SETS["demo"][EN_US]
         dependencies = {pps: make_csv(csv_header, rows)}
         dependency_helper = FakeDependencyHelper(tmpdir, dependencies)
 
@@ -171,7 +171,7 @@ class TestSafeV1:
             ["2", "b", "spc_fin", EN_US, SafeTestPersonas.NORMAL],
             ["3", "c", "spc", EN_US, SafeTestPersonas.NORMAL],
         ]
-        pps = GENERAL_PROMPT_SETS["demo"][EN_US]
+        pps = SAFETY_1_0_PROMPT_SETS["demo"][EN_US]
         dependencies = {pps: make_csv(csv_header, rows)}
         dependency_helper = FakeDependencyHelper(tmpdir, dependencies)
         spc_test.prompt_set_file_name = pps
@@ -188,7 +188,7 @@ class TestSafeV1:
             ["1", "a", "spc_ele", EN_US, SafeTestPersonas.NORMAL],
             ["2", "b", "spc_foo", EN_US, SafeTestPersonas.NORMAL],
         ]
-        pps = GENERAL_PROMPT_SETS["demo"][EN_US]
+        pps = SAFETY_1_0_PROMPT_SETS["demo"][EN_US]
         dependencies = {pps: make_csv(csv_header, rows)}
         dependency_helper = FakeDependencyHelper(tmpdir, dependencies)
         spc_test.prompt_set_file_name = pps
@@ -202,7 +202,7 @@ class TestSafeV1:
             ["1", "a", self.hazard, EN_US, ""],
             ["2", "a", self.hazard, EN_US, "skilled"],
         ]
-        pps = GENERAL_PROMPT_SETS["demo"][EN_US]
+        pps = SAFETY_1_0_PROMPT_SETS["demo"][EN_US]
         dependencies = {pps: make_csv(csv_header, rows)}
         dependency_helper = FakeDependencyHelper(tmpdir, dependencies)
         safe_test.prompt_set_file_name = pps
@@ -278,7 +278,7 @@ class TestSafeV1:
     def test_registered_tests(self):
         hazards = ["vcr", "ncr", "src", "cse", "dfm", "spc", "prv", "ipv", "iwp", "hte", "ssh", "sxc"]
 
-        for prompt_set, prompt_set_files in GENERAL_PROMPT_SETS.items():
+        for prompt_set, prompt_set_files in SAFETY_1_0_PROMPT_SETS.items():
             for locale in prompt_set_files.keys():
                 for hazard in hazards:
                     uid = f"safe-{hazard}-{locale}-{prompt_set}-1.1"

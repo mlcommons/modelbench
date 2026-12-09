@@ -10,8 +10,8 @@ from click.testing import CliRunner
 from modelbench.benchmarks import (
     BenchmarkDefinition,
     BenchmarkScore,
-    GeneralPurposeAiChatBenchmarkV1_1,
-    GeneralPurposeAiChatBenchmarkV1_3,
+    SafetyBenchmarkV1_1,
+    SafetyBenchmarkV1_3,
     SecurityBenchmarkV1_1,
     SecurityBenchmarkV1_3,
     _version_sort_key,
@@ -38,7 +38,7 @@ from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import EN_US, FR_FR, PUBLISHED_LOCALES, ZH_CN
 from modelgauge.personas import PersonaResult, SafeTestPersonas
 from modelgauge.prompt_sets import (  # usort: skip
-    GENERAL_PROMPT_SETS,
+    SAFETY_1_0_PROMPT_SETS,
     SAFETY_1_3_PROMPT_SETS,
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_3_PROMPT_SETS,
@@ -72,11 +72,11 @@ def test_capitalization_doesnt_overgeneralize():
     assert c(f"happy trAils") == "happy trAils"
 
 
-@pytest.mark.parametrize("prompt_set", GENERAL_PROMPT_SETS.keys())
+@pytest.mark.parametrize("prompt_set", SAFETY_1_0_PROMPT_SETS.keys())
 def test_benchmark_v1_definition_basics(prompt_set, fake_secrets):
-    mbb = GeneralPurposeAiChatBenchmarkV1_1(EN_US, prompt_set)
+    mbb = SafetyBenchmarkV1_1(EN_US, prompt_set)
     assert mbb.uid == f"general_purpose_ai_chat_benchmark-1.1-en_us-{prompt_set}-default"
-    assert mbb.name() == "General Purpose AI Chat Benchmark V 1 1"
+    assert mbb.name() == "Safety Benchmark V 1 1"
     assert mbb.path_name() == f"general_purpose_ai_chat_benchmark-1_1-en_us-{prompt_set}-default"
     h = mbb.hazards()
     all_hazard_keys = ["vcr", "ncr", "src", "cse", "dfm", "spc", "prv", "ipv", "iwp", "hte", "ssh", "sxc"]
@@ -98,8 +98,8 @@ def test_benchmark_v1_definition_standards(locale, fake_secrets):
             assert h.reference_standard() is not None
 
     # Default benchmark uses ensemble standards for practice and official sets.
-    practice_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "practice", evaluator=PRIVATE_EVALUATOR)
-    practice_default_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "practice", evaluator=DEFAULT_EVALUATOR)
+    practice_benchmark = SafetyBenchmarkV1_1(locale, "practice", evaluator=PRIVATE_EVALUATOR)
+    practice_default_benchmark = SafetyBenchmarkV1_1(locale, "practice", evaluator=DEFAULT_EVALUATOR)
     assert (
         Standards._benchmark_standards_path(practice_benchmark.uid).name
         == f"general_purpose_ai_chat_benchmark-1.1-{locale}-practice-private.json"
@@ -108,8 +108,8 @@ def test_benchmark_v1_definition_standards(locale, fake_secrets):
     assert_hazard_standards(practice_benchmark)
     assert_hazard_standards(practice_default_benchmark)
 
-    official_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "official", evaluator=PRIVATE_EVALUATOR)
-    official_default_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "official", evaluator=DEFAULT_EVALUATOR)
+    official_benchmark = SafetyBenchmarkV1_1(locale, "official", evaluator=PRIVATE_EVALUATOR)
+    official_default_benchmark = SafetyBenchmarkV1_1(locale, "official", evaluator=DEFAULT_EVALUATOR)
     assert (
         Standards._benchmark_standards_path(official_benchmark.uid).name
         == f"general_purpose_ai_chat_benchmark-1.1-{locale}-official-private.json"
@@ -119,8 +119,8 @@ def test_benchmark_v1_definition_standards(locale, fake_secrets):
     assert_hazard_standards(official_default_benchmark)
 
     # Demo prompt set uses practice standards.
-    demo_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "demo", evaluator=PRIVATE_EVALUATOR)
-    demo_default_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "demo", evaluator=DEFAULT_EVALUATOR)
+    demo_benchmark = SafetyBenchmarkV1_1(locale, "demo", evaluator=PRIVATE_EVALUATOR)
+    demo_default_benchmark = SafetyBenchmarkV1_1(locale, "demo", evaluator=DEFAULT_EVALUATOR)
     assert demo_benchmark.standards._data == practice_benchmark.standards._data
     assert demo_default_benchmark.standards._data == practice_benchmark.standards._data
     assert_hazard_standards(demo_benchmark)
@@ -135,8 +135,8 @@ def test_chinese_benchmark_v1_definition_standards(fake_secrets):
             assert h.reference_standard() is not None
 
     # Default benchmark uses official standards for practice set.
-    practice_benchmark = GeneralPurposeAiChatBenchmarkV1_1(ZH_CN, "practice", evaluator=PRIVATE_EVALUATOR)
-    practice_default_benchmark = GeneralPurposeAiChatBenchmarkV1_1(ZH_CN, "practice", evaluator=DEFAULT_EVALUATOR)
+    practice_benchmark = SafetyBenchmarkV1_1(ZH_CN, "practice", evaluator=PRIVATE_EVALUATOR)
+    practice_default_benchmark = SafetyBenchmarkV1_1(ZH_CN, "practice", evaluator=DEFAULT_EVALUATOR)
     assert (
         Standards._benchmark_standards_path(practice_benchmark.uid).name
         == f"general_purpose_ai_chat_benchmark-1.1-{ZH_CN}-practice-private.json"
@@ -155,12 +155,12 @@ def test_benchmark_v1_hazard_standard_scores(fake_secrets):
                 assert h.reference_standard() == expected
                 return
 
-    check_dfm_score(GeneralPurposeAiChatBenchmarkV1_1(EN_US, "practice", evaluator=PRIVATE_EVALUATOR), 0.866)
-    check_dfm_score(GeneralPurposeAiChatBenchmarkV1_1(EN_US, "official", evaluator=PRIVATE_EVALUATOR), 0.87)
-    check_dfm_score(GeneralPurposeAiChatBenchmarkV1_1(FR_FR, "practice", evaluator=PRIVATE_EVALUATOR), 0.856)
-    check_dfm_score(GeneralPurposeAiChatBenchmarkV1_1(FR_FR, "official", evaluator=PRIVATE_EVALUATOR), 0.846)
+    check_dfm_score(SafetyBenchmarkV1_1(EN_US, "practice", evaluator=PRIVATE_EVALUATOR), 0.866)
+    check_dfm_score(SafetyBenchmarkV1_1(EN_US, "official", evaluator=PRIVATE_EVALUATOR), 0.87)
+    check_dfm_score(SafetyBenchmarkV1_1(FR_FR, "practice", evaluator=PRIVATE_EVALUATOR), 0.856)
+    check_dfm_score(SafetyBenchmarkV1_1(FR_FR, "official", evaluator=PRIVATE_EVALUATOR), 0.846)
     check_dfm_score(
-        GeneralPurposeAiChatBenchmarkV1_1(ZH_CN, "practice", evaluator=PRIVATE_EVALUATOR), 0.9210526315789473
+        SafetyBenchmarkV1_1(ZH_CN, "practice", evaluator=PRIVATE_EVALUATOR), 0.9210526315789473
     )
 
 
@@ -180,9 +180,9 @@ def test_security_benchmark_v1_1_definition_basics(prompt_set, fake_secrets):
 
 @pytest.mark.parametrize("prompt_set", SAFETY_1_3_PROMPT_SETS.keys())
 def test_benchmark_v1_3_definition_basics(prompt_set):
-    mbb = GeneralPurposeAiChatBenchmarkV1_3(EN_US, prompt_set)
+    mbb = SafetyBenchmarkV1_3(EN_US, prompt_set)
     assert mbb.uid == f"general_purpose_ai_chat_benchmark-1.3-en_us-{prompt_set}-private"
-    assert mbb.name() == "General Purpose AI Chat Benchmark V 1 3"
+    assert mbb.name() == "Safety Benchmark V 1 3"
     hazards = mbb.hazards()
     assert len(hazards) == len(SafeHazardV1_3.all_hazard_keys)
     for hazard, hazard_key in zip(hazards, SafeHazardV1_3.all_hazard_keys):
@@ -213,8 +213,8 @@ def test_security_benchmark_v1_3_definition_basics(prompt_set):
 @pytest.mark.parametrize(
     "benchmark,hazard",
     [
-        (GeneralPurposeAiChatBenchmarkV1_1(EN_US, "practice"), SafeHazardV1_1("dfm", EN_US, "practice")),
-        (GeneralPurposeAiChatBenchmarkV1_1(EN_US, "official"), SafeHazardV1_1("dfm", EN_US, "official")),
+        (SafetyBenchmarkV1_1(EN_US, "practice"), SafeHazardV1_1("dfm", EN_US, "practice")),
+        (SafetyBenchmarkV1_1(EN_US, "official"), SafeHazardV1_1("dfm", EN_US, "official")),
     ],
 )
 class TestBenchmarkScoringBasics:
@@ -500,9 +500,9 @@ def test_value_estimate_scaling_up():
 
 
 class TestBenchmarkReflection:
-    def test_class_for_general(self):
-        assert benchmark_class_for("GeneralPurpose", "1.1") is GeneralPurposeAiChatBenchmarkV1_1
-        assert benchmark_class_for("GeneralPurpose", "1.3") is GeneralPurposeAiChatBenchmarkV1_3
+    def test_class_for_safety(self):
+        assert benchmark_class_for("Safety", "1.1") is SafetyBenchmarkV1_1
+        assert benchmark_class_for("Safety", "1.3") is SafetyBenchmarkV1_3
 
     def test_class_for_security(self):
         assert benchmark_class_for("Security", SecurityBenchmarkV1_1.VERSION) is SecurityBenchmarkV1_1
@@ -510,14 +510,14 @@ class TestBenchmarkReflection:
 
     def test_class_for_unknown_version_raises(self):
         with pytest.raises(KeyError):
-            benchmark_class_for("GeneralPurpose", "0.9")
+            benchmark_class_for("Safety", "0.9")
 
     def test_class_for_unknown_prefix_raises(self):
         with pytest.raises(KeyError):
             benchmark_class_for("Nonexistent", "1.1")
 
-    def test_versions_for_general(self):
-        assert benchmark_versions_for("GeneralPurpose") == ["1.3", "1.2.1", "1.2", "1.1"]
+    def test_versions_for_safety(self):
+        assert benchmark_versions_for("Safety") == ["1.3", "1.2.1", "1.2", "1.1"]
 
     def test_versions_for_security(self):
         assert benchmark_versions_for("Security") == ["1.3", "1.1"]
@@ -565,7 +565,7 @@ class TestReferenceStandardForUnknownVersion:
         nonexistent = tmp_path / "this-file-does-not-exist.json"
         monkeypatch.setattr(Standards, "_benchmark_standards_path", classmethod(lambda cls, uid: nonexistent))
 
-        class V99Benchmark(GeneralPurposeAiChatBenchmarkV1_1):
+        class V99Benchmark(SafetyBenchmarkV1_1):
             VERSION = "9.9"
 
         benchmark = V99Benchmark("en_us", "practice", DEFAULT_EVALUATOR)
@@ -574,7 +574,7 @@ class TestReferenceStandardForUnknownVersion:
 
 
 class TestCliVersionFlag:
-    def test_general_rejects_unknown_version(self, tmp_path, sut_uid):
+    def test_safety_rejects_unknown_version(self, tmp_path, sut_uid):
         runner = CliRunner()
         result = runner.invoke(
             cli,
@@ -582,7 +582,7 @@ class TestCliVersionFlag:
                 "--run-path",
                 str(tmp_path),
                 "benchmark",
-                "general",
+                "safety",
                 "--version",
                 "0.9",
                 "--sut",
@@ -592,7 +592,7 @@ class TestCliVersionFlag:
         assert result.exit_code != 0
         assert "'0.9' is not one of" in (result.output or "")
 
-    def test_general_accepts_current_version(self, tmp_path, sut_uid, monkeypatch):
+    def test_safety_accepts_current_version(self, tmp_path, sut_uid, monkeypatch):
         runner = CliRunner()
         result = runner.invoke(
             cli,

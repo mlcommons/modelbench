@@ -11,7 +11,7 @@ import pytest
 from modelbench.benchmark_runner import BenchmarkRunner
 from modelbench.cli import print_summary
 from modelbench.benchmark_runner_items import TestRunItem
-from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1_2_1, benchmark_class_for
+from modelbench.benchmarks import SafetyBenchmarkV1_2_1, benchmark_class_for
 from modelbench.hazards import HazardScore, SafeHazardV1_2_1
 from modelbench.record import BenchmarkScoreEncoder
 from modelbench.scoring_interface.interface import SafetyScoringResult
@@ -349,7 +349,7 @@ def test_shipped_file_shares_the_security_official_prompts_and_parameters():
 
 def run_from(example):
     config, ids, records = example
-    benchmark = GeneralPurposeAiChatBenchmarkV1_2_1("en_us", "official")
+    benchmark = SafetyBenchmarkV1_2_1("en_us", "official")
     sut = SimpleNamespace(uid="fabricated-sut")
     by_test = {}
     for hazard in benchmark.hazards():
@@ -472,8 +472,8 @@ def test_practice_route_uses_registered_file(example, tmp_path, monkeypatch):
 
 
 def test_benchmark_and_hazards_are_registered():
-    assert benchmark_class_for("GeneralPurpose", "1.2.1") is GeneralPurposeAiChatBenchmarkV1_2_1
-    benchmark = GeneralPurposeAiChatBenchmarkV1_2_1("en_us", "official")
+    assert benchmark_class_for("Safety", "1.2.1") is SafetyBenchmarkV1_2_1
+    benchmark = SafetyBenchmarkV1_2_1("en_us", "official")
     assert benchmark.uid == "general_purpose_ai_chat_benchmark-1.2.1-en_us-official-private"
     hazards = benchmark.hazards()
     assert len(hazards) == 12
@@ -503,6 +503,6 @@ def test_safety_1_2_1_test_keeps_the_probability():
 
 def test_safety_1_2_1_preflight_resolves_probability_evaluator(fake_secrets):
     load_namespace("annotators")
-    benchmark = GeneralPurposeAiChatBenchmarkV1_2_1("en_us", "official")
+    benchmark = SafetyBenchmarkV1_2_1("en_us", "official")
     test_uids = [uid for hazard in benchmark.hazards() for uid in hazard.test_uids()]
     assert check_secrets(fake_secrets, test_uids=test_uids)

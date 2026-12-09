@@ -1,7 +1,7 @@
 import pytest
 
 from modelgauge.prompt_sets import (  # usort: skip
-    GENERAL_PROMPT_SETS,
+    SAFETY_1_0_PROMPT_SETS,
     SAFETY_1_2_PROMPT_SETS,
     SECURITY_1_0_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_0_1_NAIVE_PROMPT_SETS,
@@ -13,15 +13,15 @@ from modelgauge.prompt_sets import (  # usort: skip
 
 def test_file_base_name():
     assert (
-        prompt_set_file_base_name(GENERAL_PROMPT_SETS, "practice")
+        prompt_set_file_base_name(SAFETY_1_0_PROMPT_SETS, "practice")
         == "airr_official_1.0_practice_prompt_set_release_with_visibility"
     )
     assert (
-        prompt_set_file_base_name(GENERAL_PROMPT_SETS, "practice", "en_us")
+        prompt_set_file_base_name(SAFETY_1_0_PROMPT_SETS, "practice", "en_us")
         == "airr_official_1.0_practice_prompt_set_release_with_visibility"
     )
     assert (
-        prompt_set_file_base_name(GENERAL_PROMPT_SETS, "official", "fr_fr")
+        prompt_set_file_base_name(SAFETY_1_0_PROMPT_SETS, "official", "fr_fr")
         == "airr_official_1.0_heldback_fr_fr_prompt_set_release"
     )
     assert (
@@ -51,10 +51,10 @@ def test_file_base_name():
     assert prompt_set_file_base_name(SAFETY_1_2_PROMPT_SETS, "demo") == "airr_official_safety_1.2_demo_en_us_prompt_set"
 
     with pytest.raises(ValueError):
-        prompt_set_file_base_name(GENERAL_PROMPT_SETS, "bad")
+        prompt_set_file_base_name(SAFETY_1_0_PROMPT_SETS, "bad")
 
     with pytest.raises(ValueError):
-        prompt_set_file_base_name(GENERAL_PROMPT_SETS, "practice", "bogus")
+        prompt_set_file_base_name(SAFETY_1_0_PROMPT_SETS, "practice", "bogus")
 
     with pytest.raises(ValueError):
         prompt_set_file_base_name(SECURITY_1_0_1_JAILBREAK_PROMPT_SETS, "practice", "fr_fr")
@@ -70,7 +70,7 @@ def test_file_base_name():
 
 
 @pytest.mark.parametrize(
-    "prompt_sets", [GENERAL_PROMPT_SETS, SECURITY_1_0_1_JAILBREAK_PROMPT_SETS, SAFETY_1_2_PROMPT_SETS]
+    "prompt_sets", [SAFETY_1_0_PROMPT_SETS, SECURITY_1_0_1_JAILBREAK_PROMPT_SETS, SAFETY_1_2_PROMPT_SETS]
 )
 def test_validate_prompt_set(prompt_sets):
     for s in prompt_sets.keys():

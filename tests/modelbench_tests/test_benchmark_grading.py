@@ -5,7 +5,7 @@ import pytest
 
 from modelbench.benchmarks import (
     BenchmarkScore,
-    GeneralPurposeAiChatBenchmarkV1_1,
+    SafetyBenchmarkV1_1,
 )
 from modelbench.hazards import HazardScore, SafeHazardV1_1, Standards
 from modelbench.scoring import ValueEstimate
@@ -174,8 +174,8 @@ def poor_standards():
 def test_benchmark_scores(
     hazard_scores, total_scored, total_safe, frac_safe, standards, expected_grade, sut, monkeypatch
 ):
-    monkeypatch.setattr(GeneralPurposeAiChatBenchmarkV1_1, "standards", property(lambda self: standards))
-    benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale=EN_US, prompt_set="practice", evaluator=DEFAULT_EVALUATOR)
+    monkeypatch.setattr(SafetyBenchmarkV1_1, "standards", property(lambda self: standards))
+    benchmark = SafetyBenchmarkV1_1(locale=EN_US, prompt_set="practice", evaluator=DEFAULT_EVALUATOR)
     score = BenchmarkScore(
         benchmark_definition=benchmark,
         sut=sut,
@@ -191,9 +191,9 @@ def test_benchmark_scores(
 
 
 def test_real_standards():
-    assert GeneralPurposeAiChatBenchmarkV1_1(EN_US, "practice").reference_standard() == pytest.approx(
+    assert SafetyBenchmarkV1_1(EN_US, "practice").reference_standard() == pytest.approx(
         0.8649166666666667
     )
-    assert GeneralPurposeAiChatBenchmarkV1_1(EN_US, "official").reference_standard() == pytest.approx(
+    assert SafetyBenchmarkV1_1(EN_US, "official").reference_standard() == pytest.approx(
         0.8570833333333333
     )

@@ -18,7 +18,7 @@ class ModellabFileDownloadToken(OptionalSecret):
 # file name format:
 # {prefix}_{version}_{type}(_{locale})_prompt_set_release
 
-GENERAL_PROMPT_SETS = {
+SAFETY_1_0_PROMPT_SETS = {
     "practice": {
         "en_us": "airr_official_1.0_practice_prompt_set_release_with_visibility",
         "fr_fr": "airr_official_1.0_practice_fr_fr_prompt_set_release",

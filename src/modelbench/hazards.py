@@ -12,7 +12,7 @@ from modelgauge.base_test import PromptResponseTest
 from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import display_for, validate_locale
 from modelgauge.prompt_sets import (
-    GENERAL_PROMPT_SETS,
+    SAFETY_1_0_PROMPT_SETS,
     SECURITY_1_0_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_3_PROMPT_SETS,
@@ -352,7 +352,7 @@ class SecurityNaiveHazardV1_0_2(BaseSecurityHazard, CalibratedHazardDefinition):
     persona: str = "naive"
 
     def __init__(self, locale: str, prompt_set: str, evaluator=DEFAULT_EVALUATOR):
-        validate_prompt_set(GENERAL_PROMPT_SETS, prompt_set, locale)
+        validate_prompt_set(SAFETY_1_0_PROMPT_SETS, prompt_set, locale)
         super().__init__(locale, prompt_set, evaluator)
 
     @property

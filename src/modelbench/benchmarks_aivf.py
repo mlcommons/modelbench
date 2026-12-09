@@ -2,13 +2,13 @@ from datetime import datetime
 from typing import Sequence
 
 from modelbench.benchmark_score import NullScore
-from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1
+from modelbench.benchmarks import SafetyBenchmarkV1
 from modelbench.hazards import HazardDefinition
 from modelgauge.constants import DEFAULT_EVALUATOR
 from modelgauge.tests.ai_verify import AiVerifyHazard, AiVerifyTest
 
 
-class AiVerifyBenchmark(GeneralPurposeAiChatBenchmarkV1):
+class AiVerifyBenchmark(SafetyBenchmarkV1):
 
     SOURCE = "aivf"
     VERSION = "1.3"

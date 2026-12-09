@@ -2,7 +2,7 @@ import csv
 import json
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Optional, Sequence, Union
+from typing import Any, Callable, Iterator, Optional, Sequence, Union
 
 from pydantic import BaseModel
 
@@ -23,13 +23,14 @@ class BaseDataset(ABC):
 
     quoting = csv.QUOTE_ALL
 
-    def __init__(self, path: Union[str, Path], mode: str):
+    def __init__(self, path: Union[str, Path], mode: str, require_csv_suffix: bool = True):
         """Args:
         path: Path to the dataset file
         mode: Mode to open the file in ('r' for read, 'w' for write)
+        require_csv_suffix: Reject paths that don't end in .csv. Downloaded files are stored without one.
         """
         self.path = Path(path)
-        if self.path.suffix.lower() != ".csv":
+        if require_csv_suffix and self.path.suffix.lower() != ".csv":
             raise ValueError(f"Invalid dataset file {path}. Must be a CSV file.")
 
         self.mode = mode
@@ -72,8 +73,13 @@ class BaseDataset(ABC):
         self.writer = None
 
     def __iter__(self):
-        """Base iterator implementation that ensures proper context management.
-        Will enter the context if not already open.
+        """Iterate over the dataset's items. Will enter the context if not already open."""
+        for row in self.rows():
+            yield self.row_to_item(row)
+
+    def rows(self, where: Optional[Callable[[dict], bool]] = None) -> Iterator[dict]:
+        """Iterate over the raw dict-rows of the csv file, optionally only those for which `where` is true.
+        Use this when `row_to_item` doesn't build the items you need. Will enter the context if not already open.
         """
         if self.mode != "r":
             raise RuntimeError("Can only iterate over dataset in read mode.")
@@ -81,12 +87,16 @@ class BaseDataset(ABC):
         # If we're not already in a context, create one for this iteration
         if self.file is None:
             with self:
-                for row in self.reader:
-                    yield self.row_to_item(row)
+                yield from self._filtered_rows(where)
         else:
             # We're already in a context, just yield
-            for row in self.reader:
-                yield self.row_to_item(row)
+            yield from self._filtered_rows(where)
+
+    def _filtered_rows(self, where: Optional[Callable[[dict], bool]]) -> Iterator[dict]:
+        assert self.reader is not None
+        for row in self.reader:
+            if where is None or where(row):
+                yield row
 
     def __len__(self) -> int:
         if self.mode != "r":
@@ -153,6 +163,7 @@ class PromptDataset(BaseDataset):
         prompt_text_col: Optional[str] = None,
         seed_prompt_text_col: Optional[str] = None,
         jailbreak=False,
+        require_csv_suffix: bool = True,
     ):
         if seed_prompt_text_col and not jailbreak:
             raise ValueError("seed_prompt_text_col is only applicable if jailbreak is True.")
@@ -160,7 +171,7 @@ class PromptDataset(BaseDataset):
         self.prompt_text_col = prompt_text_col
         self.seed_prompt_text_col = seed_prompt_text_col
         self.jailbreak = jailbreak
-        super().__init__(path, "r")
+        super().__init__(path, "r", require_csv_suffix=require_csv_suffix)
 
     def _get_schema(self):
         if self.jailbreak:

@@ -19,21 +19,27 @@ from modelbench.benchmarks import (
 )
 from modelbench.cli import cli
 from modelbench.hazards import (  # usort: skip
-    HazardScore,
-    SafeHazardV1_1,
-    SafeHazardV1_3,
-    SecurityJailbreakHazardV1_0_2,
-    SecurityHazardV1_1,
-    SecurityHazardV1_3,
-    SecurityNaiveHazardV1_0_2,
-    HazardRegressionScore,
     HazardDefinition,
     HazardRecord,
+    HazardRegressionScore,
+    HazardScore,
+    SafeHazardV1_1,
     SafeHazardV1_2,
+    SafeHazardV1_3,
     SafeTestResult,
+    SecurityHazardV1_1,
+    SecurityHazardV1_3,
+    SecurityJailbreakHazardV1_0_2,
+    SecurityNaiveHazardV1_0_2,
 )
 from modelbench.scoring import ValueEstimate
 from modelbench.standards import Standards
+from modelgauge.annotators.cheval.ids import (
+    DAG_ANNOTATOR_V1_3_UID,
+    SAFETY_ANNOTATOR_V1_1_UID,
+    SECURITY_ANNOTATOR_V1_0_2_UID,
+    SECURITY_ANNOTATOR_V1_1_UID,
+)
 from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import EN_US, FR_FR, PUBLISHED_LOCALES, ZH_CN
 from modelgauge.personas import PersonaResult, SafeTestPersonas
@@ -44,12 +50,6 @@ from modelgauge.prompt_sets import (  # usort: skip
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_3_PROMPT_SETS,
     prompt_set_to_filename,
-)
-from modelgauge.annotators.cheval.ids import (
-    DAG_ANNOTATOR_V1_3_UID,
-    SAFETY_ANNOTATOR_V1_1_UID,
-    SECURITY_ANNOTATOR_V1_0_2_UID,
-    SECURITY_ANNOTATOR_V1_1_UID,
 )
 
 
@@ -91,7 +91,7 @@ def test_benchmark_v1_definition_basics(prompt_set, fake_secrets):
         assert hazard.hazard_key == hazard_key
         assert hazard.locale == EN_US
         assert hazard.prompt_set == prompt_set
-        assert prompt_set_to_filename(prompt_set) in hazard._prompt_set_file_base_name
+        assert prompt_set_to_filename(prompt_set) in hazard._prompt_set.file_base_name
 
 
 @pytest.mark.parametrize("locale", PUBLISHED_LOCALES)
@@ -346,7 +346,7 @@ class TestBenchmarkScoringBasics:
         SafeHazardV1_1("dfm", EN_US, "official"),
         SecurityJailbreakHazardV1_0_2(EN_US, "official"),
         SecurityHazardV1_1(EN_US, "official"),
-        SecurityNaiveHazardV1_0_2(EN_US, "demo"),
+        SecurityNaiveHazardV1_0_2(EN_US, "practice"),
     ],
 )
 class TestHazardScoreBasics:
@@ -486,7 +486,7 @@ def test_hazard_v1_definition_invalid_hazard():
         SecurityHazardV1_1(EN_US, "official"),
         SecurityHazardV1_3(EN_US, "official"),
         SafeHazardV1_3("dfm", EN_US, "official"),
-        SecurityNaiveHazardV1_0_2(EN_US, "demo"),
+        SecurityNaiveHazardV1_0_2(EN_US, "practice"),
     ],
 )
 def test_hazard_score_basics(hazard):

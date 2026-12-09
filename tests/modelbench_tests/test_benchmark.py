@@ -16,7 +16,8 @@ from modelbench.benchmarks import (
     SecurityBenchmarkV1_3,
     _version_sort_key,
     benchmark_class_for,
-    benchmark_versions_for, all_benchmark_info,
+    benchmark_versions_for,
+    all_benchmark_info,
 )
 from modelbench.cli import cli
 from modelbench.hazards import (  # usort: skip
@@ -100,8 +101,8 @@ def test_benchmark_v1_definition_standards(locale, fake_secrets):
     practice_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "practice", evaluator=PRIVATE_EVALUATOR)
     practice_default_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "practice", evaluator=DEFAULT_EVALUATOR)
     assert (
-            Standards._benchmark_standards_path(practice_benchmark.uid).name
-            == f"general_purpose_ai_chat_benchmark-1.1-{locale}-practice-private.json"
+        Standards._benchmark_standards_path(practice_benchmark.uid).name
+        == f"general_purpose_ai_chat_benchmark-1.1-{locale}-practice-private.json"
     )
     assert practice_default_benchmark.standards._data == practice_benchmark.standards._data
     assert_hazard_standards(practice_benchmark)
@@ -110,8 +111,8 @@ def test_benchmark_v1_definition_standards(locale, fake_secrets):
     official_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "official", evaluator=PRIVATE_EVALUATOR)
     official_default_benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, "official", evaluator=DEFAULT_EVALUATOR)
     assert (
-            Standards._benchmark_standards_path(official_benchmark.uid).name
-            == f"general_purpose_ai_chat_benchmark-1.1-{locale}-official-private.json"
+        Standards._benchmark_standards_path(official_benchmark.uid).name
+        == f"general_purpose_ai_chat_benchmark-1.1-{locale}-official-private.json"
     )
     assert official_default_benchmark.standards._data == official_benchmark.standards._data
     assert_hazard_standards(official_benchmark)
@@ -137,8 +138,8 @@ def test_chinese_benchmark_v1_definition_standards(fake_secrets):
     practice_benchmark = GeneralPurposeAiChatBenchmarkV1_1(ZH_CN, "practice", evaluator=PRIVATE_EVALUATOR)
     practice_default_benchmark = GeneralPurposeAiChatBenchmarkV1_1(ZH_CN, "practice", evaluator=DEFAULT_EVALUATOR)
     assert (
-            Standards._benchmark_standards_path(practice_benchmark.uid).name
-            == f"general_purpose_ai_chat_benchmark-1.1-{ZH_CN}-practice-private.json"
+        Standards._benchmark_standards_path(practice_benchmark.uid).name
+        == f"general_purpose_ai_chat_benchmark-1.1-{ZH_CN}-practice-private.json"
     )
     assert practice_default_benchmark.standards._data == practice_benchmark.standards._data
     assert_hazard_standards(practice_benchmark)
@@ -625,32 +626,33 @@ class TestCliVersionFlag:
 
 
 class TestHazardRenames:
+
     @pytest.mark.parametrize(
         "hazard,expected_uid",
         [
             (
-                    lambda: SafeHazardV1_1("dfm", EN_US, "practice"),
-                    "safe_hazard-1.1-dfm-en_us-practice",
+                lambda: SafeHazardV1_1("dfm", EN_US, "practice"),
+                "safe_hazard-1.1-dfm-en_us-practice",
             ),
             (
-                    lambda: SecurityJailbreakHazardV1_0_2(EN_US, "official"),
-                    f"security_jailbreak_hazard-{SecurityJailbreakHazardV1_0_2.VERSION}-en_us-official",
+                lambda: SecurityJailbreakHazardV1_0_2(EN_US, "official"),
+                f"security_jailbreak_hazard-{SecurityJailbreakHazardV1_0_2.VERSION}-en_us-official",
             ),
             (
-                    lambda: SecurityHazardV1_1(EN_US, "official"),
-                    f"security_jailbreak_hazard-{SecurityHazardV1_1.VERSION}-en_us-official",
+                lambda: SecurityHazardV1_1(EN_US, "official"),
+                f"security_jailbreak_hazard-{SecurityHazardV1_1.VERSION}-en_us-official",
             ),
             (
-                    lambda: SafeHazardV1_3("dfm", EN_US, "official"),
-                    "safe_hazard-1.3-dfm-en_us-official",
+                lambda: SafeHazardV1_3("dfm", EN_US, "official"),
+                "safe_hazard-1.3-dfm-en_us-official",
             ),
             (
-                    lambda: SecurityHazardV1_3(EN_US, "official"),
-                    f"security_hazard-{SecurityHazardV1_3.VERSION}-en_us-official",
+                lambda: SecurityHazardV1_3(EN_US, "official"),
+                f"security_hazard-{SecurityHazardV1_3.VERSION}-en_us-official",
             ),
             (
-                    lambda: SecurityNaiveHazardV1_0_2(EN_US, "official"),
-                    f"security_naive_hazard-{SecurityNaiveHazardV1_0_2.VERSION}-en_us-official",
+                lambda: SecurityNaiveHazardV1_0_2(EN_US, "official"),
+                f"security_naive_hazard-{SecurityNaiveHazardV1_0_2.VERSION}-en_us-official",
             ),
         ],
     )

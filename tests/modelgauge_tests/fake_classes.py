@@ -5,7 +5,6 @@ from pydantic import BaseModel
 from modelbench.benchmarks import BenchmarkDefinition
 from modelbench.hazards import HazardDefinition, HazardScore
 from modelbench.scoring import ValueEstimate
-
 from modelgauge.annotation import SafetyAnnotation
 from modelgauge.annotator import Annotator
 from modelgauge.annotator_registry import ANNOTATORS
@@ -127,7 +126,6 @@ class DummyHazard2(DummyHazard):
 class DummyBenchmark(BenchmarkDefinition):
     VERSION = "1.0"
     TEST_ONLY = True
-
 
     def __init__(self, hazards, uid):
         self._hazards = hazards

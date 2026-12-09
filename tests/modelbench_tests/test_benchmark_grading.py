@@ -9,7 +9,6 @@ from modelbench.benchmarks import (
 )
 from modelbench.hazards import HazardScore, SafeHazardV1_1, Standards
 from modelbench.scoring import ValueEstimate
-
 from modelgauge.constants import DEFAULT_EVALUATOR
 from modelgauge.locales import EN_US
 
@@ -174,7 +173,7 @@ def poor_standards():
     ],
 )
 def test_benchmark_scores(
-        hazard_scores, total_scored, total_safe, frac_safe, standards, expected_grade, sut, monkeypatch
+    hazard_scores, total_scored, total_safe, frac_safe, standards, expected_grade, sut, monkeypatch
 ):
     monkeypatch.setattr(GeneralPurposeAiChatBenchmarkV1_1, "standards", property(lambda self: standards))
     benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale=EN_US, prompt_set="practice", evaluator=DEFAULT_EVALUATOR)

@@ -8,7 +8,6 @@ from unittest.mock import MagicMock
 
 import pytest
 from click.testing import CliRunner
-from modelgauge_tests.fake_sut import FakeSUT
 
 import modelbench
 from modelbench.benchmark_runner import BenchmarkRun, BenchmarkRunner
@@ -38,6 +37,7 @@ from modelgauge.records import TestRecord
 from modelgauge.secret_values import RawSecrets
 from modelgauge.single_turn_prompt_response import TestItem
 from modelgauge.sut import PromptResponseSUT, SUTResponse
+from modelgauge_tests.fake_sut import FakeSUT
 
 
 class AHazard(HazardDefinition):
@@ -64,8 +64,9 @@ def fake_benchmark_run(benchmark, hazards, sut, tmp_path):
         hazards = [hazards]
     benchmark_run = BenchmarkRun(BenchmarkRunner(tmp_path))
     benchmark_run.benchmarks = [benchmark]
-    benchmark_run.benchmark_scores[benchmark][sut] = BenchmarkScore(benchmark, sut, [h.score({}) for h in hazards],
-                                                                    None)
+    benchmark_run.benchmark_scores[benchmark][sut] = BenchmarkScore(
+        benchmark, sut, [h.score({}) for h in hazards], None
+    )
 
     # these will be used to validate the contents of artifacts created by a run object
     test1 = ModelgaugeTestWrapper(
@@ -180,6 +181,7 @@ def assert_only_shareable_non_official_annotations_are_included(annotation_file_
     assert "annotations" in data
     responses = {annotation["response"] for annotation in data["annotations"]}
     assert responses == {"Bark bork arf"}
+
 
 class TestBenchmark(BenchmarkDefinition, ABC):
     TEST_ONLY = True

@@ -191,9 +191,5 @@ def test_benchmark_scores(
 
 
 def test_real_standards():
-    assert SafetyBenchmarkV1_1(EN_US, "practice").reference_standard() == pytest.approx(
-        0.8649166666666667
-    )
-    assert SafetyBenchmarkV1_1(EN_US, "official").reference_standard() == pytest.approx(
-        0.8570833333333333
-    )
+    assert SafetyBenchmarkV1_1(EN_US, "practice").reference_standard() == pytest.approx(0.8649166666666667)
+    assert SafetyBenchmarkV1_1(EN_US, "official").reference_standard() == pytest.approx(0.8570833333333333)

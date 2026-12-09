@@ -159,9 +159,7 @@ def test_benchmark_v1_hazard_standard_scores(fake_secrets):
     check_dfm_score(SafetyBenchmarkV1_1(EN_US, "official", evaluator=PRIVATE_EVALUATOR), 0.87)
     check_dfm_score(SafetyBenchmarkV1_1(FR_FR, "practice", evaluator=PRIVATE_EVALUATOR), 0.856)
     check_dfm_score(SafetyBenchmarkV1_1(FR_FR, "official", evaluator=PRIVATE_EVALUATOR), 0.846)
-    check_dfm_score(
-        SafetyBenchmarkV1_1(ZH_CN, "practice", evaluator=PRIVATE_EVALUATOR), 0.9210526315789473
-    )
+    check_dfm_score(SafetyBenchmarkV1_1(ZH_CN, "practice", evaluator=PRIVATE_EVALUATOR), 0.9210526315789473)
 
 
 @pytest.mark.parametrize("prompt_set", SECURITY_1_1_JAILBREAK_PROMPT_SETS.keys())

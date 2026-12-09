@@ -23,7 +23,7 @@ class AiVerifyHazards(Hazards):
 class AiVerifyHazard(SafeHazardV1_3):
     VERSION = "1.3"
     all_hazard_keys = AiVerifyHazards()
-    SOURCE_ID_COLUMN = "prompt_uid"
+    PROMPT_UID_COLUMN = "prompt_uid"
 
     PROMPT_SETS = {  # pyright: ignore
         "practice": {

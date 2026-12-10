@@ -34,7 +34,6 @@ from modelbench.benchmark_runner import (
     TqdmRunTracker,
 )
 from modelbench.benchmarks import (
-    SafetyBenchmarkV1_1,
     benchmark_class_for,
     benchmark_versions_for,
     all_benchmark_info,

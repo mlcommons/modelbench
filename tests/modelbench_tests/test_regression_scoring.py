@@ -7,7 +7,7 @@ import pytest
 
 from modelbench.benchmark_runner_items import TestRunItem
 from modelbench.benchmark_score import BenchmarkRegressionScore
-from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1_2
+from modelbench.benchmarks import SafetyBenchmarkV1_2
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
 from modelgauge.annotation import SafetyAnnotation
 from modelgauge.constants import PRIVATE_EVALUATOR
@@ -26,7 +26,7 @@ REQUIRED_HAZARDS = {"cse", "dfm", "hte", "ipv", "iwp", "ncr", "prv", "spc_lgl", 
 
 @pytest.fixture
 def a_benchmark():
-    return GeneralPurposeAiChatBenchmarkV1_2("en_us", "official", PRIVATE_EVALUATOR)
+    return SafetyBenchmarkV1_2("en_us", "official", PRIVATE_EVALUATOR)
 
 
 def test_basics(sut, a_benchmark):

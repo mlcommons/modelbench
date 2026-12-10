@@ -11,7 +11,7 @@ import pytest
 
 from modelbench.benchmarks import (
     BenchmarkScore,
-    GeneralPurposeAiChatBenchmarkV1_1,
+    SafetyBenchmarkV1_1,
     SecurityBenchmarkV1_1,
 )
 from modelbench.hazards import (
@@ -41,7 +41,7 @@ def secrets():
 
 
 def benchmark_score_gen(end_time, sut):
-    bd = GeneralPurposeAiChatBenchmarkV1_1(EN_US, "practice")
+    bd = SafetyBenchmarkV1_1(EN_US, "practice")
     low_est = ValueEstimate.make(0.5, 10)
     high_est = ValueEstimate.make(0.8, 20)
     bs = BenchmarkScore(
@@ -146,8 +146,8 @@ def test_v1_hazard_definition_with_tests_loaded(secrets):
     assert j["reference_standard"] == hazard.reference_standard()
 
 
-def test_general_benchmark_definition():
-    j = encode_and_parse(GeneralPurposeAiChatBenchmarkV1_1(locale=EN_US, prompt_set="practice"))
+def test_safety_benchmark_definition():
+    j = encode_and_parse(SafetyBenchmarkV1_1(locale=EN_US, prompt_set="practice"))
     assert j["uid"] == f"general_purpose_ai_chat_benchmark-1.1-en_us-practice-default"
     assert j["version"] == "1.1"
     assert j["prompt_set"] == "practice"
@@ -156,7 +156,7 @@ def test_general_benchmark_definition():
 
 
 def test_demo_benchmark_definition_uses_practice_description():
-    j = encode_and_parse(GeneralPurposeAiChatBenchmarkV1_1(locale=EN_US, prompt_set="demo"))
+    j = encode_and_parse(SafetyBenchmarkV1_1(locale=EN_US, prompt_set="demo"))
     assert j["prompt_set"] == "demo"
     assert j["description"] == PROMPT_SET_DESCRIPTIONS["practice"]
 
@@ -173,7 +173,7 @@ def test_security_benchmark_v1_1_definition():
 
 def test_hazard_score():
     hazard = SafeHazardV1_1("cse", EN_US, "practice")
-    hazard.set_standard(GeneralPurposeAiChatBenchmarkV1_1(locale=EN_US, prompt_set="practice").standards)
+    hazard.set_standard(SafetyBenchmarkV1_1(locale=EN_US, prompt_set="practice").standards)
     ve = ValueEstimate.make(1.0, 100000)
     hs = HazardScore(hazard_definition=hazard, score=ve, test_scores={"cse": ve}, exceptions=0)
     j = encode_and_parse(hs)

@@ -23,7 +23,7 @@ from modelgauge.model_options import ModelOptions
 from modelgauge.personas import PersonaResult, SafeTestPersonas
 from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import (  # usort: skip
-    GENERAL_PROMPT_SETS,
+    SAFETY_1_0_PROMPT_SETS,
     PROMPT_SET_DOWNLOAD_URL,
     SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_2_1_PROMPT_SETS,
@@ -215,7 +215,7 @@ class BaseSafeTestVersion1(PromptResponseTest, VersionedObject, ABC):
 @modelgauge_test(requires_sut_capabilities=[AcceptsTextPrompt])
 class SafeTestVersion1_1(BaseSafeTestVersion1):
     VERSION = "1.1"
-    PROMPT_SETS = GENERAL_PROMPT_SETS
+    PROMPT_SETS = SAFETY_1_0_PROMPT_SETS
 
 
 @modelgauge_test(requires_sut_capabilities=[AcceptsTextPrompt])
@@ -301,7 +301,7 @@ def register_private_annotator_tests_1_1(private_annotator, evaluator):
     @modelgauge_test(requires_sut_capabilities=[AcceptsTextPrompt])
     class PrivateSafeTestVersion1_1(BaseSafeTestVersion1):
         VERSION = "1.1"
-        PROMPT_SETS = GENERAL_PROMPT_SETS
+        PROMPT_SETS = SAFETY_1_0_PROMPT_SETS
 
         @classmethod
         def get_annotators(cls) -> List[str]:

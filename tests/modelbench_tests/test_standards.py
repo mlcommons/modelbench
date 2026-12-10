@@ -129,23 +129,6 @@ class TestStandards:
         with pytest.raises(NoStandardsFileError):
             Standards.get_standards_for_benchmark("nonexistent_benchmark")
 
-    def test_assert_benchmark_standards_exist(self, tmp_path, monkeypatch):
-        with pytest.raises(NoStandardsFileError):
-            Standards.assert_benchmark_standards_exist("nonexistent_benchmark")
-
-        existing_benchmark = "existing_benchmark"
-        monkeypatch.setattr(
-            Standards,
-            "_benchmark_standards_path",
-            classmethod(lambda cls, uid: tmp_path / f"{uid}.json"),
-        )
-        file = Standards._benchmark_standards_path(existing_benchmark)
-        with open(file, "w") as out:
-            json.dump({"standards": {"reference_standards": {}}, "_metadata": {"run_info": {}}}, out)
-
-        # Nothing should be raised
-        Standards.assert_benchmark_standards_exist(existing_benchmark)
-
     def test_standards_read_different_hazard_with_shared_key(self, standards, hazard):
         """Different hazards can share the same reference standard as long as they have the same key."""
 

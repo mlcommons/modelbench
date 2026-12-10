@@ -34,7 +34,6 @@ from modelbench.benchmark_runner import (
     TqdmRunTracker,
 )
 from modelbench.benchmarks import (
-    GeneralPurposeAiChatBenchmarkV1_1,
     benchmark_class_for,
     benchmark_versions_for,
     all_benchmark_info,
@@ -512,45 +511,6 @@ def print_summary(benchmark, benchmark_scores):
             )
         console.print(hazard_table)
     console.print(table)
-
-
-@cli.command("calibrate", help="Calibrate the benchmark standards")
-@click.argument("benchmark_type", type=click.Choice(["general"]), required=False, default="general")
-@click.option(
-    "--locale",
-    type=click.Choice(LOCALES, case_sensitive=False),
-    required=True,
-)
-@click.option(
-    "--prompt-set",
-    required=True,
-)
-def calibrate_cli(benchmark_type: str, locale: str, prompt_set: str) -> None:
-    if benchmark_type == "general":
-        benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, prompt_set, PRIVATE_EVALUATOR)
-    else:
-        raise ValueError(f"Unknown benchmark type: {benchmark_type}. Use 'general' or 'security'.")
-
-    calibrate(benchmark)
-
-    echo("new standards")
-    echo("-------------")
-    echo(benchmark.standards.dump_data())
-
-
-def calibrate(benchmark, run_path: str = "./run"):
-    reference_benchmark = benchmark.reference_benchmark()
-    Standards.assert_can_calibrate_benchmark(reference_benchmark)
-    sut_runs = {}
-    for sut_uid in reference_benchmark.reference_suts:
-        ref_sut = make_sut(sut_uid)
-        run_result = run_benchmarks_for_sut([reference_benchmark], ref_sut, None, calibrating=True, run_path=run_path)
-        if not run_consistency_check(run_result.journal_path, verbose=True, calibration=True):
-            raise RuntimeError(f"Consistency check failed for reference SUT {sut_uid}. Standards not updated.")
-        sut_runs[ref_sut] = run_result
-
-    standards = Standards.from_runs(reference_benchmark, sut_runs)
-    standards.write()
 
 
 @cli.group()

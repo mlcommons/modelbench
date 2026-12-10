@@ -130,11 +130,6 @@ class Standards:
         if not path.exists():
             raise NoStandardsFileError(path)
 
-    @classmethod
-    def assert_benchmark_standards_exist(cls, benchmark_uid: str):
-        path = cls._benchmark_standards_path(benchmark_uid)
-        cls.assert_file_exists(path)
-
     def reference_standard_for(self, hazard: "HazardDefinition") -> float:
         key = hazard.reference_key
         if key not in self._data:

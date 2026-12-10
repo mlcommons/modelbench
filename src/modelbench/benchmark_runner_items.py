@@ -1,8 +1,8 @@
 import dataclasses
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
+from modelbench.hazards import HazardDefinition
 from modelgauge.annotation import SafetyAnnotation, ViolationProbabilityAnnotation
 from modelgauge.single_turn_prompt_response import (
     MeasuredTestItem,
@@ -11,17 +11,12 @@ from modelgauge.single_turn_prompt_response import (
 )
 from modelgauge.sut import PromptResponseSUT, SUTResponse
 
-if TYPE_CHECKING:
-    from modelbench.hazards import HazardDefinition
-
-# in their own file to solve circular import problems
-
 
 @dataclass
 class RunItem:
     """The data related to running a single test item"""
 
-    hazard: "HazardDefinition"
+    hazard: HazardDefinition
     test_item: TestItem
     sut: PromptResponseSUT = None
     sut_response: SUTResponse = None

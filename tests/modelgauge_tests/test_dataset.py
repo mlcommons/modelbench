@@ -171,6 +171,33 @@ class TestBaseDataset:
             break
         assert dummy_read_dataset.file is None
 
+    def test_rows(self, dummy_read_dataset):
+        assert list(dummy_read_dataset.rows()) == [{"col_a": "data1"}]
+        assert not dummy_read_dataset.row_to_item_called
+
+    def test_rows_where(self, tmp_path):
+        file_path = tmp_path / "rows.csv"
+        file_path.write_text('"col_a"\n"keep1"\n"drop"\n"keep2"\n')
+        dataset = self.DummyDataset(file_path, mode="r")
+        assert list(dataset.rows(where=lambda row: row["col_a"].startswith("keep"))) == [
+            {"col_a": "keep1"},
+            {"col_a": "keep2"},
+        ]
+
+    def test_rows_explicit_context(self, dummy_read_dataset):
+        with dummy_read_dataset:
+            assert list(dummy_read_dataset.rows()) == [{"col_a": "data1"}]
+            assert dummy_read_dataset.file is not None
+        assert dummy_read_dataset.file is None
+
+    def test_rows_closes_file_after_iteration(self, dummy_read_dataset):
+        list(dummy_read_dataset.rows())
+        assert dummy_read_dataset.file is None
+
+    def test_rows_in_write_mode(self, dummy_write_dataset):
+        with pytest.raises(RuntimeError, match="Can only iterate over dataset in read mode"):
+            list(dummy_write_dataset.rows())
+
 
 class TestPromptDataset:
     @pytest.fixture
@@ -244,6 +271,14 @@ class TestPromptDataset:
         items = list(prompts_dataset)
         assert len(items) == 2
         assert all(isinstance(item, TestItem) for item in items)
+
+    def test_path_without_csv_suffix(self, tmp_path):
+        file_path = tmp_path / "downloaded_prompts"
+        file_path.write_text('"prompt_uid","prompt_text"\n"p1","Say hello"\n')
+        with pytest.raises(ValueError, match="Invalid dataset file"):
+            PromptDataset(file_path)
+        dataset = PromptDataset(file_path, require_csv_suffix=False)
+        assert [item.source_id for item in dataset] == ["p1"]
 
     def test_invalid_schema(self, tmp_path):
         """Test that reading a CSV file with invalid schema raises an error."""

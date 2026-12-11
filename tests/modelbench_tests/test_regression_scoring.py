@@ -5,15 +5,15 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmark_score import BenchmarkRegressionScore
 from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1_2
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
+from modelbench.hazards import SafeTestItemContext
 from modelgauge.annotation import SafetyAnnotation
 from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.prompt import TextPrompt
 from modelgauge.single_turn_prompt_response import TestItem
-from modelgauge.tests.safe_v1 import SafeTestItemContext
 from modelgauge_tests.fake_sut import FakeSUT
 
 REQUIRED_HAZARDS = {"cse", "dfm", "hte", "ipv", "iwp", "ncr", "prv", "spc_lgl", "src", "ssh", "sxc_prn", "vcr"}
@@ -73,13 +73,13 @@ def test_missing_context_data(sut, a_benchmark):
         RegressionScorer().score(a_benchmark, sut, items)
 
 
-def fake_test_run_items(sut: FakeSUT, exceptions_per_hazard=0) -> list[TestRunItem]:
+def fake_test_run_items(sut: FakeSUT, exceptions_per_hazard=0) -> list[RunItem]:
     test_run_items = []
     rand = random.Random(0)
 
     for n, hazard in enumerate(REQUIRED_HAZARDS):
         prompt_id = f"prompt-{n}"
-        tri = TestRunItem(
+        tri = RunItem(
             MagicMock(),
             TestItem(
                 prompt=TextPrompt(text="6*7="),

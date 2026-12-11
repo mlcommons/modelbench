@@ -3,7 +3,9 @@ from collections import namedtuple
 
 from tenacity import stop_after_attempt
 
-from modelgauge.external_data import GDriveData, LocalData, WebData
+import requests  # type: ignore
+
+from modelgauge.external_data import DownloadError, GDriveData, LocalData, WebData
 from unittest.mock import ANY
 
 from tenacity import wait_none
@@ -24,6 +26,75 @@ def test_web_data_download_with_headers(mocker, tmpdir):
     web_data = WebData(source_url="http://example.com", headers={"token": "secret"})
     web_data.download(tmpdir / "file.txt")
     mock_download.assert_called_once_with("http://example.com", headers={"token": "secret"})
+
+
+class FailedResponse:
+    ok = False
+
+    def __init__(self, status_code, text="nope"):
+        self.status_code = status_code
+        self.text = text
+
+
+@pytest.fixture
+def no_retry_wait(monkeypatch):
+    monkeypatch.setattr(WebData.download.retry, "wait", wait_none())
+
+
+@pytest.mark.parametrize("status_code", [400, 401, 403, 404])
+def test_web_data_does_not_retry_permanent_errors(mocker, tmpdir, no_retry_wait, status_code):
+    mock_download = mocker.patch("requests.get", return_value=FailedResponse(status_code))
+    web_data = WebData(source_url="http://example.com")
+    with pytest.raises(DownloadError) as exc_info:
+        web_data.download(tmpdir / "file.txt")
+    assert exc_info.value.status_code == status_code
+    assert mock_download.call_count == 1
+
+
+@pytest.mark.parametrize("status_code", [408, 429, 500, 503])
+def test_web_data_retries_transient_errors(mocker, tmpdir, no_retry_wait, status_code):
+    mock_download = mocker.patch("requests.get", return_value=FailedResponse(status_code))
+    web_data = WebData(source_url="http://example.com")
+    with pytest.raises(DownloadError, match=f"Response status: {status_code}"):
+        web_data.download(tmpdir / "file.txt")
+    assert mock_download.call_count == 5
+
+
+def test_web_data_retries_then_succeeds(mocker, tmpdir, no_retry_wait):
+    mock_download = mocker.patch(
+        "requests.get",
+        side_effect=[FailedResponse(503), WebDataMockResponse(ok=True, content=b"test")],
+    )
+    web_data = WebData(source_url="http://example.com")
+    web_data.download(tmpdir / "file.txt")
+    assert mock_download.call_count == 2
+    assert (tmpdir / "file.txt").read_binary() == b"test"
+
+
+def test_web_data_retries_connection_errors(mocker, tmpdir, no_retry_wait):
+    mock_download = mocker.patch("requests.get", side_effect=requests.exceptions.ConnectionError("down"))
+    web_data = WebData(source_url="http://example.com")
+    with pytest.raises(requests.exceptions.ConnectionError):
+        web_data.download(tmpdir / "file.txt")
+    assert mock_download.call_count == 5
+
+
+def test_web_data_error_redacts_headers(mocker, tmpdir, no_retry_wait):
+    mocker.patch("requests.get", return_value=FailedResponse(403))
+    web_data = WebData(source_url="http://example.com", headers={"auth-token": "supersecret-abc123", "x": "short"})
+    with pytest.raises(DownloadError) as exc_info:
+        web_data.download(tmpdir / "file.txt")
+    message = str(exc_info.value)
+    assert "supersecret" not in message
+    assert "'auth-token': '******abc123'" in message
+    assert "short" not in message
+    assert "'x': '******'" in message
+
+
+def test_web_data_error_without_headers(mocker, tmpdir, no_retry_wait):
+    mocker.patch("requests.get", return_value=FailedResponse(404))
+    with pytest.raises(DownloadError, match="headers=None"):
+        WebData(source_url="http://example.com").download(tmpdir / "file.txt")
 
 
 def test_gdrive_data_download(mocker):

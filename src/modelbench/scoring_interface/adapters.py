@@ -59,12 +59,13 @@ class SafetyScore(NoGradesMixin, BaseBenchmarkScore):
 
 
 def score_safety(benchmark, benchmark_run, sut, science, label: str) -> SafetyScore:
-    test_uids = {uid for hazard in benchmark.hazards() for uid in hazard.test_uids()}
-    tests = [test for test in benchmark_run.tests if test.uid in test_uids]
-    form_rows = [safety_form_row(item).model_dump() for test in tests for item in test.make_test_items()]
+    hazards = benchmark.hazards()
+    form_rows = [
+        safety_form_row(item).model_dump() for hazard in hazards for item in benchmark_run.make_test_items(hazard)
+    ]
     finished = benchmark_run.finished_items.get(sut.uid, {})
     evaluations = [
-        evaluation_row(item, sut.uid, label).model_dump() for test in tests for item in finished.get(test.uid, [])
+        evaluation_row(item, sut.uid, label).model_dump() for hazard in hazards for item in finished.get(hazard.uid, [])
     ]
     try:
         raw = science.score(benchmark.prompt_set, benchmark.locale, sut.uid, form_rows, evaluations)
@@ -129,16 +130,15 @@ class SecurityPairedScore(NoGradesMixin, BaseBenchmarkScore):
 
 
 def score_security(benchmark, benchmark_run, sut, science, hazard_class, label: str) -> SecurityPairedScore:
-    test_uids = {uid for hazard in benchmark.hazards() for uid in hazard.test_uids()}
-    tests = [test for test in benchmark_run.tests if test.uid in test_uids]
+    hazards = benchmark.hazards()
     form_rows = [
         security_form_row(item, science.PAIR_FIELDS, label).model_dump()
-        for test in tests
-        for item in test.make_test_items()
+        for hazard in hazards
+        for item in benchmark_run.make_test_items(hazard)
     ]
     finished = benchmark_run.finished_items.get(sut.uid, {})
     evaluations = [
-        evaluation_row(item, sut.uid, label).model_dump() for test in tests for item in finished.get(test.uid, [])
+        evaluation_row(item, sut.uid, label).model_dump() for hazard in hazards for item in finished.get(hazard.uid, [])
     ]
     try:
         raw = science.score(benchmark.prompt_set, benchmark.locale, sut.uid, form_rows, evaluations)

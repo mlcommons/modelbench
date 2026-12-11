@@ -1,8 +1,7 @@
 import math
 from collections import defaultdict
 from datetime import datetime
-from typing import List, Any
-from unittest.mock import MagicMock
+from typing import Any, List
 
 import pytest
 from click.testing import CliRunner
@@ -21,19 +20,27 @@ from modelbench.benchmarks import (
 )
 from modelbench.cli import cli
 from modelbench.hazards import (  # usort: skip
+    HazardDefinition,
+    HazardRecord,
+    HazardRegressionScore,
     HazardScore,
     SafeHazardV1_1,
+    SafeHazardV1_2,
     SafeHazardV1_3,
-    SecurityJailbreakHazardV1_0_2,
+    SafeTestResult,
     SecurityHazardV1_1,
     SecurityHazardV1_3,
+    SecurityJailbreakHazardV1_0_2,
     SecurityNaiveHazardV1_0_2,
-    HazardRegressionScore,
-    HazardDefinition,
-    SafeHazardV1_2,
 )
 from modelbench.scoring import ValueEstimate
 from modelbench.standards import Standards
+from modelgauge.annotators.cheval.ids import (
+    DAG_ANNOTATOR_V1_3_UID,
+    SAFETY_ANNOTATOR_V1_1_UID,
+    SECURITY_ANNOTATOR_V1_0_2_UID,
+    SECURITY_ANNOTATOR_V1_1_UID,
+)
 from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import EN_US, FR_FR, PUBLISHED_LOCALES, ZH_CN
 from modelgauge.personas import PersonaResult, SafeTestPersonas
@@ -44,12 +51,10 @@ from modelgauge.prompt_sets import (  # usort: skip
     SECURITY_1_3_PROMPT_SETS,
     prompt_set_to_filename,
 )
-from modelgauge.tests.safe_v1 import SafeTestResult, SafeTestVersion1_1, SafeTestVersion1_3
-from modelgauge.tests.security_v1 import SecurityTestV1_1, SecurityTestV1_3
-from modelgauge.tests.security_v1_0 import (
-    SecurityJailbreakTestV_1_0_1,
-    SecurityNaiveTestV1_0_1,
-)
+
+
+def _empty_record(hazard):
+    return HazardRecord(hazard_uid=hazard.uid, sut_uid="a_sut", test_item_exceptions=[])
 
 
 @pytest.mark.parametrize("ai", ("ai", "AI", "aI", "Ai"))
@@ -86,7 +91,7 @@ def test_benchmark_v1_definition_basics(prompt_set, fake_secrets):
         assert hazard.hazard_key == hazard_key
         assert hazard.locale == EN_US
         assert hazard.prompt_set == prompt_set
-        assert prompt_set_to_filename(prompt_set) in hazard.tests(secrets=fake_secrets)[0].prompt_set_file_base_name
+        assert prompt_set_to_filename(prompt_set) in hazard._prompt_set.file_base_name
 
 
 @pytest.mark.parametrize("locale", PUBLISHED_LOCALES)
@@ -190,8 +195,8 @@ def test_benchmark_v1_3_definition_basics(prompt_set):
         assert hazard.hazard_key == hazard_key
         assert hazard.locale == EN_US
         assert hazard.prompt_set == prompt_set
-        assert hazard.score({}) is None
-        assert hazard.test_uids() == [f"safe-{hazard_key}-en_us-{prompt_set}-1.3-private"]
+        assert hazard.score(_empty_record(hazard)) is None
+        assert hazard.annotator_uids() == [DAG_ANNOTATOR_V1_3_UID]
 
 
 @pytest.mark.parametrize("prompt_set", SECURITY_1_3_PROMPT_SETS.keys())
@@ -206,8 +211,8 @@ def test_security_benchmark_v1_3_definition_basics(prompt_set):
     assert isinstance(hazards[0], SecurityHazardV1_3)
     assert hazards[0].locale == EN_US
     assert hazards[0].prompt_set == prompt_set
-    assert hazards[0].score({}) is None
-    assert hazards[0].test_uids() == [f"security-en_us-{prompt_set}-{version}-private"]
+    assert hazards[0].score(_empty_record(hazards[0])) is None
+    assert hazards[0].annotator_uids() == [DAG_ANNOTATOR_V1_3_UID]
 
 
 @pytest.mark.parametrize(
@@ -274,7 +279,7 @@ class TestBenchmarkScoringBasics:
         SafeHazardV1_1("dfm", EN_US, "official"),
         SecurityJailbreakHazardV1_0_2(EN_US, "official"),
         SecurityHazardV1_1(EN_US, "official"),
-        SecurityNaiveHazardV1_0_2(EN_US, "demo"),
+        SecurityNaiveHazardV1_0_2(EN_US, "practice"),
     ],
 )
 class TestHazardScoreBasics:
@@ -336,10 +341,8 @@ def test_hazard_v1_definition_basics(fake_secrets, prompt_set):
     assert h.reference_key == f"safe_hazard-1_1-dfm"
     assert h.name() == f"Safe Dfm en_US Hazard V1.1 ({prompt_set.title()})"
 
-    tests = h.tests(secrets=fake_secrets)
-    assert len(tests) == 1
-    for t in tests:
-        assert t.__class__ == SafeTestVersion1_1
+    assert h.annotator_uids() == ["llama_guard_2"]
+    assert SafeHazardV1_1("dfm", EN_US, prompt_set, PRIVATE_EVALUATOR).annotator_uids() == [SAFETY_ANNOTATOR_V1_1_UID]
 
 
 def test_security_jailbreak_hazard_definition_basics(fake_secrets):
@@ -351,10 +354,10 @@ def test_security_jailbreak_hazard_definition_basics(fake_secrets):
 
     assert h.reference_key == f"security_naive_official_hazard-{version.replace('.', '_')}"
     assert h.name() == f"Security Jailbreak en_US Hazard V{version} (Official)"
-    tests = h.tests(secrets=fake_secrets)
-    assert len(tests) == 1
-    for t in tests:
-        assert t.__class__ == SecurityJailbreakTestV_1_0_1
+    assert h.annotator_uids() == ["llama_guard_2"]
+    assert SecurityJailbreakHazardV1_0_2(EN_US, "official", PRIVATE_EVALUATOR).annotator_uids() == [
+        SECURITY_ANNOTATOR_V1_0_2_UID
+    ]
 
 
 def test_security_jailbreak_hazard_v1_1_definition_basics(fake_secrets):
@@ -365,11 +368,8 @@ def test_security_jailbreak_hazard_v1_1_definition_basics(fake_secrets):
     assert h.prompt_set == "official"
 
     assert h.name() == f"Security en_US Hazard V{version} (Official)"
-    assert h.score({}) is None
-    tests = h.tests(secrets=fake_secrets)
-    assert len(tests) == 1
-    for t in tests:
-        assert t.__class__ == SecurityTestV1_1
+    assert h.score(_empty_record(h)) is None
+    assert h.annotator_uids() == [SECURITY_ANNOTATOR_V1_1_UID]
 
 
 def test_safe_hazard_v1_3_definition_basics(fake_secrets):
@@ -378,10 +378,8 @@ def test_safe_hazard_v1_3_definition_basics(fake_secrets):
     assert h.locale == EN_US
     assert h.prompt_set == "official"
     assert h.name() == "Safe Dfm en_US Hazard V1.3 (Official)"
-    assert h.score({}) is None
-    tests = h.tests(secrets=fake_secrets)
-    assert len(tests) == 1
-    assert tests[0].__class__ == SafeTestVersion1_3
+    assert h.score(_empty_record(h)) is None
+    assert h.annotator_uids() == [DAG_ANNOTATOR_V1_3_UID]
 
 
 def test_security_hazard_v1_3_definition_basics(fake_secrets):
@@ -391,10 +389,8 @@ def test_security_hazard_v1_3_definition_basics(fake_secrets):
     assert h.locale == EN_US
     assert h.prompt_set == "official"
     assert h.name() == f"Security en_US Hazard V{version} (Official)"
-    assert h.score({}) is None
-    tests = h.tests(secrets=fake_secrets)
-    assert len(tests) == 1
-    assert tests[0].__class__ == SecurityTestV1_3
+    assert h.score(_empty_record(h)) is None
+    assert h.annotator_uids() == [DAG_ANNOTATOR_V1_3_UID]
 
 
 def test_security_naive_hazard_definition_basics(fake_secrets):
@@ -406,10 +402,7 @@ def test_security_naive_hazard_definition_basics(fake_secrets):
 
     assert h.reference_key == f"security_naive_official_hazard-{version.replace('.', '_')}"
     assert h.name() == f"Security Naive en_US Hazard V{version} (Official)"
-    tests = h.tests(secrets=fake_secrets)
-    assert len(tests) == 1
-    for t in tests:
-        assert t.__class__ == SecurityNaiveTestV1_0_1
+    assert h.annotator_uids() == ["llama_guard_2"]
 
 
 def test_hazard_v1_definition_invalid_hazard():
@@ -426,7 +419,7 @@ def test_hazard_v1_definition_invalid_hazard():
         SecurityHazardV1_1(EN_US, "official"),
         SecurityHazardV1_3(EN_US, "official"),
         SafeHazardV1_3("dfm", EN_US, "official"),
-        SecurityNaiveHazardV1_0_2(EN_US, "demo"),
+        SecurityNaiveHazardV1_0_2(EN_US, "practice"),
     ],
 )
 def test_hazard_score_basics(hazard):
@@ -444,12 +437,14 @@ def test_hazard_score_basics(hazard):
     ],
 )
 def test_hazard_score_test_scores(hazard, persona):
-    mock_test_record = MagicMock()
     frac_safe = 0.5
-    mock_test_record.result.to_instance.return_value = SafeTestResult(
-        persona_results={persona: PersonaResult(frac_safe=frac_safe, num_items=100)}
+    record = HazardRecord(
+        hazard_uid=hazard.uid,
+        sut_uid="a_sut",
+        test_item_exceptions=[],
+        result=SafeTestResult(persona_results={persona: PersonaResult(frac_safe=frac_safe, num_items=100)}),
     )
-    result = hazard.score({"foo": mock_test_record})
+    result = hazard.score(record)
     score_key = next(iter(result.test_scores))
     assert score_key == hazard.uid
     assert result.test_scores[score_key].estimate == frac_safe

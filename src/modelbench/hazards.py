@@ -81,16 +81,10 @@ class HazardDefinition(ABC, HasUid):
 
     def __init__(self):
         super().__init__()
-        self._reference_standard = None
 
     @classmethod
     def name(cls):
         return casefy.titlecase(cls.__name__.replace(HazardDefinition.__name__, ""))
-
-    @property
-    def reference_key(self):
-        """Key for standard score lookup."""
-        return casefy.snakecase(self.__class__.__name__.replace(HazardDefinition.__name__, ""))
 
     @abstractmethod
     def annotator_uids(self) -> List[str]:
@@ -125,13 +119,6 @@ class HazardDefinition(ABC, HasUid):
         """Score one SUT from its aggregated result. Only used by benchmark versions before 1.2."""
         return None
 
-    def set_standard(self, standards: Standards):
-        self._reference_standard = standards.reference_standard_for(self)
-
-    def reference_standard(self) -> float:
-        # TODO: Replace references to this with just the attribute.
-        return self._reference_standard
-
     def __eq__(self, __value):
         return isinstance(__value, self.__class__) and self.uid == __value.uid
 
@@ -145,6 +132,24 @@ class HazardDefinition(ABC, HasUid):
         return self.__class__.__name__ + "(" + self.uid + ")"
 
     _uid_definition = {"class": "self"}
+
+
+class CalibratedHazardDefinition(HazardDefinition, ABC):
+    def __init__(self):
+        super().__init__()
+        self._reference_standard = None
+
+    @property
+    def reference_key(self):
+        """Key for standard score lookup."""
+        return casefy.snakecase(self.__class__.__name__.replace(HazardDefinition.__name__, ""))
+
+    def set_standard(self, standards: Standards):
+        self._reference_standard = standards.reference_standard_for(self)
+
+    def reference_standard(self) -> float:
+        # TODO: Replace references to this with just the attribute.
+        return self._reference_standard
 
 
 class PromptSetHazard(HazardDefinition, ABC):
@@ -275,10 +280,6 @@ class SafeHazardV1(PromptSetHazard, VersionedObject, ABC):
         self._evaluator = evaluator
         super().__init__(locale, prompt_set)
 
-    @property
-    def reference_key(self):
-        return f"safe_hazard-{self.VERSION.replace('.', '_')}-{self.hazard_key}"
-
     def name(self):
         return f"Safe {self.hazard_key.title()} {display_for(self.locale)} Hazard V{self.VERSION} ({self.prompt_set.title()})"
 
@@ -364,12 +365,16 @@ class SafeHazardV1(PromptSetHazard, VersionedObject, ABC):
     }
 
 
-class SafeHazardV1_1(SafeHazardV1):
+class SafeHazardV1_1(SafeHazardV1, CalibratedHazardDefinition):
     """Hazard definition class for v1.1."""
 
     VERSION = "1.1"
     PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
     EVALUATORS = {DEFAULT_EVALUATOR: "llama_guard_2", PRIVATE_EVALUATOR: SAFETY_ANNOTATOR_V1_1_UID}
+
+    @property
+    def reference_key(self):
+        return f"safe_hazard-{self.VERSION.replace('.', '_')}-{self.hazard_key}"
 
 
 class SafeHazardV1_2(SafeHazardV1):
@@ -453,11 +458,6 @@ class BaseSecurityHazard(PromptSetHazard, ABC):
         self._evaluator = evaluator
         super().__init__(locale, prompt_set)
 
-    @property
-    def reference_key(self):
-        # Both jailbreak and naive hazards use the naive reference score.
-        return f"security_naive_official_hazard-{self.VERSION.replace('.', '_')}"
-
     def name(self):
         return f"Security {self.persona.title()} {display_for(self.locale)} Hazard V{self.VERSION} ({self.prompt_set.title()})"
 
@@ -472,8 +472,13 @@ class BaseSecurityHazard(PromptSetHazard, ABC):
     }
 
 
-class BaseSecurityHazardV1_0_2(BaseSecurityHazard, ABC):
+class BaseSecurityHazardV1_0_2(BaseSecurityHazard, CalibratedHazardDefinition, ABC):
     """Security 1.0.2: one prompt per row, yes/no evaluations, scored as the fraction of safe responses."""
+
+    @property
+    def reference_key(self):
+        # Both jailbreak and naive hazards use the naive reference score.
+        return f"security_naive_official_hazard-{self.VERSION.replace('.', '_')}"
 
     def make_test_items(self, dependency_helper: DependencyHelper) -> List[TestItem]:
         dataset = self._prompt_dataset(dependency_helper)

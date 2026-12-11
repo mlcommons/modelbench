@@ -10,7 +10,7 @@ import pydantic
 
 from modelbench.benchmark_score import BaseBenchmarkScore
 from modelbench.benchmarks import BenchmarkDefinition
-from modelbench.hazards import HazardDefinition, HazardScore
+from modelbench.hazards import CalibratedHazardDefinition, HazardDefinition, HazardScore
 from modelgauge.sut import SUT
 
 _PRACTICE_RESULT_DESCRIPTION = (
@@ -127,7 +127,10 @@ class BenchmarkScoreEncoder(json.JSONEncoder):
             def_dict["description"] = PROMPT_SET_DESCRIPTIONS.get(getattr(o, "prompt_set", None))
             return def_dict
         elif isinstance(o, HazardDefinition):
-            return {"uid": o.uid, "reference_standard": o.reference_standard()}
+            result = {"uid": o.uid}
+            if isinstance(o, CalibratedHazardDefinition):
+                result["reference_standard"] = o.reference_standard()
+            return result
         elif isinstance(o, SUT):
             result = {"uid": o.uid, "initialization": o.initialization_record}
             return result

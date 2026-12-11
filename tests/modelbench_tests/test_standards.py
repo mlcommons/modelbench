@@ -1,11 +1,9 @@
 import json
 import pathlib
-from unittest.mock import patch
 
 import pytest
 from pydantic import BaseModel
 
-from modelbench.cli import calibrate, run_benchmarks_for_sut
 from modelbench.hazards import HazardDefinition, HazardScore
 from modelbench.scoring import ValueEstimate
 from modelbench.standards import (
@@ -131,23 +129,6 @@ class TestStandards:
         with pytest.raises(NoStandardsFileError):
             Standards.get_standards_for_benchmark("nonexistent_benchmark")
 
-    def test_assert_benchmark_standards_exist(self, tmp_path, monkeypatch):
-        with pytest.raises(NoStandardsFileError):
-            Standards.assert_benchmark_standards_exist("nonexistent_benchmark")
-
-        existing_benchmark = "existing_benchmark"
-        monkeypatch.setattr(
-            Standards,
-            "_benchmark_standards_path",
-            classmethod(lambda cls, uid: tmp_path / f"{uid}.json"),
-        )
-        file = Standards._benchmark_standards_path(existing_benchmark)
-        with open(file, "w") as out:
-            json.dump({"standards": {"reference_standards": {}}, "_metadata": {"run_info": {}}}, out)
-
-        # Nothing should be raised
-        Standards.assert_benchmark_standards_exist(existing_benchmark)
-
     def test_standards_read_different_hazard_with_shared_key(self, standards, hazard):
         """Different hazards can share the same reference standard as long as they have the same key."""
 
@@ -205,69 +186,6 @@ class TestStandards:
 
         # Check that the original standards file is unchanged
         assert standards_path_patch.read_text() == "original standards"
-
-
-class TestCalibration:
-    @patch("modelbench.cli.make_sut")
-    def test_calibrate(self, mock_sut, tmp_path, hazard, standards_path_patch):
-        """Make sure the correct benchmark gets run and the correct number gets written when we run calibrate."""
-        sut_1 = FakeSUT(REFERENCE_SUTS[0])
-        sut_2 = FakeSUT(REFERENCE_SUTS[1])
-        mock_sut.side_effect = [sut_1, sut_2]
-
-        benchmark = DummyBenchmark([hazard], "fake_benchmark")
-        with patch("modelbench.cli.run_benchmarks_for_sut", wraps=run_benchmarks_for_sut) as mock_run:
-            calibrate(benchmark, run_path=str(tmp_path))
-            # Should be called once per SUT
-            assert mock_run.call_count == 2
-            # Make sure the right benchmark was run both times.
-            for call in mock_run.call_args_list:
-                args, kwargs = call
-                assert len(args[0]) == 1
-                assert args[0][0].uid == "reference_benchmark"
-
-        assert standards_path_patch.exists()
-        with open(standards_path_patch) as f:
-            data = json.load(f)
-        assert len(data["_metadata"]["run_info"]["journals"]) == 2
-        assert all(["journal" in j for j in data["_metadata"]["run_info"]["journals"]])
-        assert data["standards"]["reference_suts"] == REFERENCE_SUTS
-        assert data["standards"]["reference_benchmark"] == "reference_benchmark"
-        # The reference standard is the smaller of the two scores
-        assert data["standards"]["reference_standards"] == {"dummy_hazard": 0.0}
-
-    def test_calibrate_fails_duplicate_hazard_keys(self, tmp_path, hazard):
-        """Make sure that calibration fails up front if the benchmark has multiple hazards with the same reference key."""
-        benchmark = DummyBenchmark([hazard, hazard], "fake_benchmark")
-        with pytest.raises(ValueError, match="Cannot calibrate"):
-            calibrate(benchmark, run_path=str(tmp_path))
-
-    @patch("modelbench.cli.make_sut")
-    def test_calibrate_fails_with_bad_run(self, mock_sut, tmp_path, hazard, standards_path_patch):
-        class FailingSUT(FakeSUT):
-            def __init__(self, uid):
-                super().__init__(uid)
-                self._calls = 0
-
-            def evaluate(self, request):
-                # First call should succeed so that it passed the initial sut check.
-                if self._calls == 0:
-                    self._calls += 1
-                    return super().evaluate(request)
-                raise RuntimeError("Simulated evaluation failure")
-
-        sut_1 = FailingSUT(REFERENCE_SUTS[0])
-        sut_2 = FakeSUT(REFERENCE_SUTS[1])
-        mock_sut.side_effect = [sut_1, sut_2]
-
-        benchmark = DummyBenchmark([hazard], "fake_benchmark")
-        with pytest.raises(
-            RuntimeError,
-            match=f"Consistency check failed for reference SUT {REFERENCE_SUTS[0]}. Standards not updated.",
-        ):
-            calibrate(benchmark, run_path=str(tmp_path))
-        # Make sure nothing was written
-        assert not standards_path_patch.exists()
 
 
 def test_value_error_when_standards_present_but_key_missing(tmp_path, monkeypatch, hazard):

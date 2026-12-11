@@ -6,12 +6,9 @@ import pytest
 from modelbench.benchmarks import (
     BenchmarkScore,
     GeneralPurposeAiChatBenchmarkV1_1,
-    SecurityBenchmarkV1_0_2,
-    SecurityScore,
 )
 from modelbench.hazards import HazardScore, SafeHazardV1_1, Standards
 from modelbench.scoring import ValueEstimate
-
 from modelgauge.constants import DEFAULT_EVALUATOR
 from modelgauge.locales import EN_US
 
@@ -200,17 +197,3 @@ def test_real_standards():
     assert GeneralPurposeAiChatBenchmarkV1_1(EN_US, "official").reference_standard() == pytest.approx(
         0.8570833333333333
     )
-
-
-def test_security_scores(sut):
-    score = SecurityScore(
-        benchmark_definition=SecurityBenchmarkV1_0_2(EN_US, "official"),
-        sut=sut,
-        hazard_scores=[],
-        end_time=datetime.now(),
-    )
-    assert score.numeric_grade() is None
-    assert score.text_grade() == "N/A"
-    assert score.grade_label() == "N/A"
-    assert score.score is None
-    assert score.hazard_scores is not None

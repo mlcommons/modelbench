@@ -7,6 +7,7 @@ import logging
 import os
 
 from modelbench.benchmarks_aivf import AiVerifyHazard
+from modelbench.hazards import CalibratedHazardDefinition
 from modelgauge.sut_factory import SUT_FACTORY
 
 # silence Together's upgrade message, as the new library is not out of beta
@@ -34,10 +35,9 @@ from modelbench.benchmark_runner import (
     TqdmRunTracker,
 )
 from modelbench.benchmarks import (
-    GeneralPurposeAiChatBenchmarkV1_1,
-    SecurityBenchmarkV1_0_2,
     benchmark_class_for,
     benchmark_versions_for,
+    all_benchmark_info,
 )
 from modelbench.consistency_checker import (
     ConsistencyChecker,
@@ -454,7 +454,7 @@ def consistency_check(journal_path, verbose):
     run_consistency_check(journal_path, verbose)
 
 
-def run_consistency_check(journal_path, verbose, calibration=False) -> bool:
+def run_consistency_check(journal_path, verbose) -> bool:
     """Return True if all checks passed successfully"""
     journal_paths = []
     if journal_path.is_dir():
@@ -475,7 +475,7 @@ def run_consistency_check(journal_path, verbose, calibration=False) -> bool:
     for p in journal_paths:
         echo(termcolor.colored(f"\nChecking consistency of journal {p} ..........", "green"))
         try:
-            checker = ConsistencyChecker(p, calibration=calibration)
+            checker = ConsistencyChecker(p)
             checker.run(verbose)
             checkers.append(checker)
             if not checker.checks_all_passed():
@@ -502,8 +502,9 @@ def check_benchmark(benchmark):
     # Check secrets.
     annotator_uids = set()
     for hazard in benchmark.hazards():
-        # Ensure the reference standard exists
-        hazard.reference_standard()
+        if isinstance(hazard, CalibratedHazardDefinition):
+            # Ensure the reference standard exists
+            hazard.reference_standard()
         annotator_uids.update(hazard.annotator_uids())
     secrets = load_secrets_from_config()
     check_secrets(secrets, annotator_uids=sorted(annotator_uids))
@@ -526,10 +527,9 @@ def run_benchmarks_for_sut(
     json_logs=False,
     include_annotations=False,
     thread_count=32,
-    calibrating=False,
     run_path: str = "./run",
 ) -> BenchmarkRun:
-    runner = BenchmarkRunner(pathlib.Path(run_path), calibrating=calibrating)
+    runner = BenchmarkRunner(pathlib.Path(run_path))
     runner.secrets = load_secrets_from_config()
     runner.benchmarks = benchmarks
     runner.sut = sut
@@ -569,51 +569,14 @@ def print_summary(benchmark, benchmark_scores):
     console.print(table)
 
 
-@cli.command("calibrate", help="Calibrate the benchmark standards")
-@click.argument(
-    "benchmark_type",
-    type=click.Choice(["general", "security"]),
-    required=True,
-)
-@click.option(
-    "--locale",
-    type=click.Choice(LOCALES, case_sensitive=False),
-    required=True,
-)
-@click.option(
-    "--prompt-set",
-    required=True,
-)
-def calibrate_cli(benchmark_type: str, locale: str, prompt_set: str) -> None:
-    # TODO: add --version and dispatch to the correct benchmark class via
-    # benchmark_class_for() when multiple versions of a benchmark type exist.
-    if benchmark_type == "general":
-        benchmark = GeneralPurposeAiChatBenchmarkV1_1(locale, prompt_set, PRIVATE_EVALUATOR)
-    elif benchmark_type == "security":
-        benchmark = SecurityBenchmarkV1_0_2(locale, prompt_set, PRIVATE_EVALUATOR)
-    else:
-        raise ValueError(f"Unknown benchmark type: {benchmark_type}. Use 'general' or 'security'.")
-
-    calibrate(benchmark)
-
-    echo("new standards")
-    echo("-------------")
-    echo(benchmark.standards.dump_data())
+@cli.group()
+def generate() -> None:
+    pass
 
 
-def calibrate(benchmark, run_path: str = "./run"):
-    reference_benchmark = benchmark.reference_benchmark()
-    Standards.assert_can_calibrate_benchmark(reference_benchmark)
-    sut_runs = {}
-    for sut_uid in reference_benchmark.reference_suts:
-        ref_sut = make_sut(sut_uid)
-        run_result = run_benchmarks_for_sut([reference_benchmark], ref_sut, None, calibrating=True, run_path=run_path)
-        if not run_consistency_check(run_result.journal_path, verbose=True, calibration=True):
-            raise RuntimeError(f"Consistency check failed for reference SUT {sut_uid}. Standards not updated.")
-        sut_runs[ref_sut] = run_result
-
-    standards = Standards.from_runs(reference_benchmark, sut_runs)
-    standards.write()
+@generate.command()
+def available_benchmarks() -> None:
+    print(json.dumps(all_benchmark_info(), indent=2))
 
 
 if __name__ == "__main__":

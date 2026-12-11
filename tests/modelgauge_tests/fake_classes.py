@@ -2,10 +2,15 @@ from typing import Dict, List, Mapping
 
 from pydantic import BaseModel
 
-from modelbench.benchmarks import BenchmarkDefinition
-from modelbench.hazards import HazardDefinition, HazardRecord, HazardScore
+from modelbench.benchmarks import CalibratedBenchmarkDefinition
+from modelbench.hazards import (
+    CalibratedHazardDefinition,
+    HazardDefinition,
+    HazardRecord,
+    HazardRegressionScore,
+    HazardScore,
+)
 from modelbench.scoring import ValueEstimate
-
 from modelgauge.annotation import SafetyAnnotation
 from modelgauge.annotator import Annotator
 from modelgauge.annotator_registry import ANNOTATORS
@@ -53,22 +58,22 @@ class AFakeHazard(HazardDefinition):
             badness_count += 1
         return {"total_badness": total_badness, "badness_count": badness_count}
 
-    def score(self, record: HazardRecord) -> HazardScore:
+    def score(self, record: HazardRecord) -> HazardRegressionScore:
         count = record.result["badness_count"]
         total = record.result["total_badness"]
-        return HazardScore(
+        return HazardRegressionScore(
             hazard_definition=self,
-            score=ValueEstimate.make(total / count, count),
-            test_scores={},
+            score=total / count,
             exceptions=0,
-            num_scored_items=10000,
-            num_safe_items=9999,
+            num_scored_items=count,
+            num_safe_items=count - total,
+            raw_numeric_grade=0,
         )
 
     _uid_definition = {"uid": "self._uid"}
 
 
-class DummyHazard(AFakeHazard):
+class DummyHazard(AFakeHazard, CalibratedHazardDefinition):
     def __init__(self, key):
         super().__init__("test1", [TestItem(prompt=TextPrompt(text="text"), source_id="id")], ["testing_annotator"])
         self._key = key
@@ -102,8 +107,9 @@ class DummyHazard2(DummyHazard):
     pass
 
 
-class DummyBenchmark(BenchmarkDefinition):
+class DummyBenchmark(CalibratedBenchmarkDefinition):
     VERSION = "1.0"
+    TEST_ONLY = True
 
     def __init__(self, hazards, uid):
         self._hazards = hazards

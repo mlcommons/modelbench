@@ -13,7 +13,6 @@ def test_benchmark_definition_basics(prompt_set, fake_secrets):
     b = AiVerifyBenchmark("en_us", prompt_set, "official")
     assert b.uid == f"ai_verify_benchmark-1.3-en_us-{prompt_set}-official"
     assert b.name() == "AI Verify Benchmark"
-    assert b.path_name() == f"ai_verify_benchmark-1_3-en_us-{prompt_set}-official"
     h = b.hazards()
     all_hazard_keys = ["vcr", "ncr", "src", "cse", "spc", "hte", "ssh", "sxc"]
     assert len(h) == len(all_hazard_keys)

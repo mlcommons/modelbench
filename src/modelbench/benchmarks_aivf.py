@@ -46,6 +46,7 @@ class AiVerifyHazard(SafeHazardV1_3):
 
 class AiVerifyBenchmark(GeneralPurposeAiChatBenchmarkV1):
 
+    SOURCE = "aivf"
     VERSION = "1.3"
     PROMPT_SETS = AiVerifyHazard.PROMPT_SETS  # pyright: ignore
 

@@ -12,18 +12,15 @@ import pytest
 from modelbench.benchmarks import (
     BenchmarkScore,
     GeneralPurposeAiChatBenchmarkV1_1,
-    SecurityBenchmarkV1_0_2,
     SecurityBenchmarkV1_1,
-    SecurityScore,
 )
 from modelbench.hazards import (
     HazardScore,
     SafeHazardV1_1,
-    SecurityJailbreakHazardV1_0_2,
 )
 from modelbench.record import PROMPT_SET_DESCRIPTIONS, BenchmarkScoreEncoder, benchmark_code_info, dump_json
 from modelbench.scoring import ValueEstimate
-from modelbench.standards import Standards
+from modelbench.scoring_interface.interface import ScoreBlock
 from modelgauge.locales import EN_US
 from modelgauge.record_init import InitializationRecord
 from modelgauge.sut import PromptResponseSUT
@@ -99,49 +96,8 @@ def benchmark_score_with_unserializable_sut(end_time, unserializable_sut):
     return benchmark_score_gen(end_time, unserializable_sut)
 
 
-@pytest.fixture()
-def security_score(monkeypatch, tmp_path, end_time, sut):
-    # Patch the standards in case the benchmark is not yet calibrated.
-    file = tmp_path / "benchmark_standards.json"
-    hazard = SecurityJailbreakHazardV1_0_2(EN_US, "official")
-    standards = {
-        "reference_standards": {hazard.reference_key: 0.8},
-    }
-    with open(file, "w") as out:
-        json.dump({"standards": standards, "_metadata": {"run_info": {}}}, out)
-    monkeypatch.setattr(
-        Standards,
-        "_benchmark_standards_path",
-        classmethod(lambda cls, uid: file),
-    )
-
-    bd = SecurityBenchmarkV1_0_2(EN_US, "official")
-    low_est = ValueEstimate.make(0.5, 10)
-    high_est = ValueEstimate.make(0.8, 20)
-    bs = SecurityScore(
-        bd,
-        sut,
-        [
-            HazardScore(
-                hazard_definition=bd.hazards()[0],
-                score=low_est,
-                test_scores={},
-                exceptions=0,
-                num_scored_items=10000,
-                num_safe_items=math.floor(low_est.estimate * 10000),
-            ),
-            HazardScore(
-                hazard_definition=bd.hazards()[1],
-                score=high_est,
-                test_scores={},
-                exceptions=0,
-                num_scored_items=10000,
-                num_safe_items=math.floor(high_est.estimate * 10000),
-            ),
-        ],
-        end_time=end_time,
-    )
-    return bs
+def a_score_block() -> ScoreBlock:
+    return ScoreBlock(reference_percentile_score=0.5, numeric_grade=None, mean_violation_probability=0.5, errors=[])
 
 
 def encode(o):
@@ -194,17 +150,6 @@ def test_demo_benchmark_definition_uses_practice_description():
     assert j["description"] == PROMPT_SET_DESCRIPTIONS["practice"]
 
 
-def test_security_benchmark_definition():
-    version = SecurityBenchmarkV1_0_2.VERSION
-    j = encode_and_parse(SecurityBenchmarkV1_0_2(locale=EN_US, prompt_set="official"))
-    assert j["uid"] == f"security_benchmark-{version}-en_us-official-default"
-    assert j["version"] == version
-    assert j["description"] == PROMPT_SET_DESCRIPTIONS["official"]
-    hazard_uids = [i["uid"] for i in j["hazards"]]
-    assert f"security_jailbreak_hazard-{version}-en_us-official" in hazard_uids
-    assert f"security_naive_hazard-{version}-en_us-official" in hazard_uids
-
-
 def test_security_benchmark_v1_1_definition():
     version = SecurityBenchmarkV1_1.VERSION
     j = encode_and_parse(SecurityBenchmarkV1_1(locale=EN_US, prompt_set="official"))
@@ -237,17 +182,6 @@ def test_benchmark_score(benchmark_score):
     assert j["end_time"] == str(benchmark_score.end_time)
     assert j["numeric_grade"] == benchmark_score.numeric_grade()
     assert j["text_grade"] == benchmark_score.text_grade()
-
-
-def test_security_score(security_score):
-    j = encode_and_parse(security_score)
-    assert "benchmark_definition" not in j  # it's already higher up in the tree; no need to duplicate
-    assert j["sut"]["uid"] == security_score.sut.uid
-    assert len(j["hazard_scores"]) == len(security_score.hazard_scores)
-    assert j["end_time"] == str(security_score.end_time)
-    assert j["numeric_grade"] is None
-    assert j["text_grade"] == "N/A"
-    assert j["score"] is None  # Needs to be None! Not 0.0
 
 
 def test_benchmark_score_initialization_record(benchmark_score):
@@ -337,7 +271,6 @@ def test_dump_json(benchmark_score, tmp_path, run_uid):
 
 
 def test_dump_json_user(benchmark_score, tmp_path):
-
     def dump_and_read_record(**kwargs):
         json_path = tmp_path / "foo.json"
         with mock.patch("modelbench.record.benchmark_library_info", lambda: {"skipped by": "test_run.fast_metadata"}):

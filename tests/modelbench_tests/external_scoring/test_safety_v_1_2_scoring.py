@@ -27,6 +27,7 @@ def test_basic_scoring(tmp_path):
 
     class ABenchmark(BenchmarkDefinition):
         VERSION = "1.0"
+        TEST_ONLY = True
 
         def _make_hazards(self) -> Sequence[HazardDefinition]:
             return hazards

@@ -39,11 +39,12 @@ from modelgauge_tests.fake_sut import FakeSUT
 
 
 class AHazard(HazardDefinition):
-    def __init__(self, uid: str = "a_hazard", prompt_set: str | None = None):
-        super().__init__()
+    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+    PROMPT_UID_COLUMN = "release_prompt_id"
+
+    def __init__(self, uid: str = "a_hazard", prompt_set: str = "practice"):
+        super().__init__(EN_US, prompt_set)
         self._uid = uid
-        if prompt_set:
-            self.prompt_set = prompt_set
 
     def annotator_uids(self) -> List[str]:
         return []

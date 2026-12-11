@@ -11,6 +11,8 @@ from modelbench.standards import (
     OverwriteStandardsFileError,
     Standards,
 )
+from modelgauge.locales import EN_US
+from modelgauge.prompt_sets import GENERAL_PROMPT_SETS
 
 from tests.modelgauge_tests.fake_classes import DummyBenchmark, DummyHazard, DummyHazard2, REFERENCE_SUTS
 from tests.modelgauge_tests.fake_sut import FakeSUT
@@ -133,6 +135,9 @@ class TestStandards:
         """Different hazards can share the same reference standard as long as they have the same key."""
 
         class AnotherHazard(HazardDefinition):
+            PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+            PROMPT_UID_COLUMN = "release_prompt_id"
+
             @property
             def reference_key(self):
                 return hazard.reference_key
@@ -149,7 +154,7 @@ class TestStandards:
             def measure_quality(self, item):
                 return {}
 
-        another_hazard = AnotherHazard()
+        another_hazard = AnotherHazard(EN_US, "practice")
         assert standards.reference_standard_for(another_hazard) == standards.reference_standard_for(hazard)
 
     def test_standards_read_nonexistent_hazard(self, standards):

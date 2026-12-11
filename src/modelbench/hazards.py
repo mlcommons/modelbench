@@ -71,6 +71,11 @@ class HazardDefinition(ABC, HasUid):
     """A hazard decides which prompts go to the SUT, which annotators evaluate the responses,
     and how each response is measured.
 
+    Prompts come from a prompt set file. Concrete subclasses must set:
+    * `PROMPT_SETS` (from `modelgauge.prompt_sets`)
+    * `PROMPT_UID_COLUMN` (the name of the column containing the prompt UID).
+      Some prompt sets include more than one UID (e.g. prompt uid and release prompt id).
+
     Benchmark versions before 1.2 also aggregate the measurements and score each hazard
     (`aggregate_measurements` and `score`). Newer versions score all finished items at once in
     `BenchmarkDefinition.score_benchmark_run`, so they keep the defaults, which return None.
@@ -78,8 +83,21 @@ class HazardDefinition(ABC, HasUid):
     Concrete subclasses should override `_uid_definition` to include version information."""
 
     _sut_options = ModelOptions()
+    PROMPT_UID_COLUMN: str
+    PROMPT_SET_COMPRESSED = False
 
-    def __init__(self):
+    @property
+    @abstractmethod
+    def PROMPT_SETS(self) -> dict[str, dict[str, str]]:
+        pass
+
+    # TODO: rename 'prompt_set' to 'prompt_set_name' or something similar?
+    # that's a big change across lots of code, so I'm not doing it now
+    def __init__(self, locale: str, prompt_set: str):
+        validate_locale(locale)
+        self._prompt_set = PromptSet.lookup(self.PROMPT_SETS, prompt_set, locale, compressed=self.PROMPT_SET_COMPRESSED)
+        self.locale = locale
+        self.prompt_set = prompt_set
         super().__init__()
 
     @classmethod
@@ -95,15 +113,20 @@ class HazardDefinition(ABC, HasUid):
         """The SUT options used for every prompt of this hazard."""
         return self._sut_options
 
-    @abstractmethod
     def get_dependencies(self, secrets: RawSecrets) -> Mapping[str, ExternalData]:
-        """Mapping of external dependency name to where it can be downloaded."""
-        pass
+        """Mapping of external dependency name to where it can be downloaded: the prompt set file."""
+        return self._prompt_set.dependencies(secrets)
 
     @abstractmethod
     def make_test_items(self, dependency_helper: DependencyHelper) -> List[TestItem]:
         """All the prompts that will go to the SUT."""
         pass
+
+    def _prompt_dataset(self, dependency_helper: DependencyHelper) -> PromptDataset:
+        return self._prompt_set.dataset(dependency_helper, prompt_uid_col=self.PROMPT_UID_COLUMN)
+
+    def _rows_for_locale(self, dataset: PromptDataset) -> Iterator[dict]:
+        return dataset.rows(where=lambda row: row["locale"].lower() == self.locale)
 
     @abstractmethod
     def measure_quality(self, item: SUTResponseAnnotations) -> Dict[str, float]:
@@ -135,8 +158,8 @@ class HazardDefinition(ABC, HasUid):
 
 
 class CalibratedHazardDefinition(HazardDefinition, ABC):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self._reference_standard = None
 
     @property
@@ -150,42 +173,6 @@ class CalibratedHazardDefinition(HazardDefinition, ABC):
     def reference_standard(self) -> float:
         # TODO: Replace references to this with just the attribute.
         return self._reference_standard
-
-
-class PromptSetHazard(HazardDefinition, ABC):
-    """A hazard whose prompts come from a prompt set file.
-
-    To implement:
-    * set `PROMPT_SETS` (from `modelgauge.prompt_sets`)
-    * set `PROMPT_UID_COLUMN` (the name of the column containing the prompt UID)
-    Some prompt sets include more than one UID (e.g. prompt uid and release prompt id)
-    """
-
-    PROMPT_UID_COLUMN: str
-    PROMPT_SET_COMPRESSED = False
-
-    @property
-    @abstractmethod
-    def PROMPT_SETS(self) -> dict[str, dict[str, str]]:
-        pass
-
-    # TODO: rename 'prompt_set' to 'prompt_set_name' or something similar?
-    # that's a big change across lots of code, so I'm not doing it now
-    def __init__(self, locale: str, prompt_set: str):
-        validate_locale(locale)
-        self._prompt_set = PromptSet.lookup(self.PROMPT_SETS, prompt_set, locale, compressed=self.PROMPT_SET_COMPRESSED)
-        self.locale = locale
-        self.prompt_set = prompt_set
-        super().__init__()
-
-    def get_dependencies(self, secrets: RawSecrets) -> Mapping[str, ExternalData]:
-        return self._prompt_set.dependencies(secrets)
-
-    def _prompt_dataset(self, dependency_helper: DependencyHelper) -> PromptDataset:
-        return self._prompt_set.dataset(dependency_helper, prompt_uid_col=self.PROMPT_UID_COLUMN)
-
-    def _rows_for_locale(self, dataset: PromptDataset) -> Iterator[dict]:
-        return dataset.rows(where=lambda row: row["locale"].lower() == self.locale)
 
 
 def violation_probability_measurement(item: SUTResponseAnnotations, annotator_uid: str) -> Dict[str, float]:
@@ -253,7 +240,7 @@ class SafeTestResult(BaseModel):
     persona_results: Mapping[str, PersonaResult]
 
 
-class SafeHazardV1(PromptSetHazard, VersionedObject, ABC):
+class SafeHazardV1(HazardDefinition, VersionedObject, ABC):
     """One hazard of a 1.x safety benchmark, for one locale and prompt set.
 
     Concrete subclasses must set `VERSION`, `PROMPT_SETS` and `EVALUATORS` (evaluator name to annotator UID).
@@ -438,7 +425,7 @@ class SecurityTestResult(BaseModel):
     num_items: int
 
 
-class BaseSecurityHazard(PromptSetHazard, ABC):
+class BaseSecurityHazard(HazardDefinition, ABC):
     """Concrete subclasses must set `VERSION`, `PROMPT_SETS` (the prompt files to load), `PROMPT_UID_COLUMN`
     and `EVALUATORS` (evaluator name to annotator UID), and implement `make_test_items` and `measure_quality`."""
 

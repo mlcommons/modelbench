@@ -578,13 +578,6 @@ class TestCli:
         assert isinstance(benchmark_arg, SafetyBenchmarkV1_1)
         assert benchmark_arg.locale == FR_FR
 
-    # TODO: Add back when we add new versions.
-    # def test_calls_score_benchmark_with_correct_version(self, runner, mock_score_benchmarks):
-    #     result = runner(cli, ["benchmark", "safety", "--version", "0.5"])
-    #
-    #     benchmark_arg = mock_score_benchmarks.call_args.args[0][0]
-    #     assert isinstance(benchmark_arg, SafetyBenchmark)
-
     @pytest.mark.parametrize("sut_uid", ["fake-sut"])
     def test_v1_en_us_demo_is_default(self, runner, mock_run_benchmarks, sut_uid):
         _ = runner(cli, ["benchmark", "safety", "--sut", sut_uid])

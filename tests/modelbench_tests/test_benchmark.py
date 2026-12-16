@@ -91,7 +91,7 @@ def test_benchmark_v1_definition_basics(prompt_set, fake_secrets):
         assert hazard.hazard_key == hazard_key
         assert hazard.locale == EN_US
         assert hazard.prompt_set == prompt_set
-        assert prompt_set_to_filename(prompt_set) in hazard._prompt_set.file_base_name
+        assert prompt_set_to_filename(prompt_set) in hazard._prompt_set_data.file_base_name
 
 
 @pytest.mark.parametrize("locale", PUBLISHED_LOCALES)

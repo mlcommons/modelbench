@@ -95,7 +95,9 @@ class HazardDefinition(ABC, HasUid):
     # that's a big change across lots of code, so I'm not doing it now
     def __init__(self, locale: str, prompt_set: str):
         validate_locale(locale)
-        self._prompt_set = PromptSet.lookup(self.PROMPT_SETS, prompt_set, locale, compressed=self.PROMPT_SET_COMPRESSED)
+        self._prompt_set_data = PromptSet.lookup(
+            self.PROMPT_SETS, prompt_set, locale, compressed=self.PROMPT_SET_COMPRESSED
+        )
         self.locale = locale
         self.prompt_set = prompt_set
         super().__init__()
@@ -115,7 +117,7 @@ class HazardDefinition(ABC, HasUid):
 
     def get_dependencies(self, secrets: RawSecrets) -> Mapping[str, ExternalData]:
         """Mapping of external dependency name to where it can be downloaded: the prompt set file."""
-        return self._prompt_set.dependencies(secrets)
+        return self._prompt_set_data.dependencies(secrets)
 
     @abstractmethod
     def make_test_items(self, dependency_helper: DependencyHelper) -> List[TestItem]:
@@ -123,7 +125,7 @@ class HazardDefinition(ABC, HasUid):
         pass
 
     def _prompt_dataset(self, dependency_helper: DependencyHelper) -> PromptDataset:
-        return self._prompt_set.dataset(dependency_helper, prompt_uid_col=self.PROMPT_UID_COLUMN)
+        return self._prompt_set_data.dataset(dependency_helper, prompt_uid_col=self.PROMPT_UID_COLUMN)
 
     def _rows_for_locale(self, dataset: PromptDataset) -> Iterator[dict]:
         return dataset.rows(where=lambda row: row["locale"].lower() == self.locale)

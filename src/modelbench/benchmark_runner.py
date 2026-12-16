@@ -406,7 +406,7 @@ class AnnotationWorker(IntermediateCachingPipe):
             if item.sut_response:
                 with Timer() as timer:
                     self.collect_annotations(item)
-                    item.add_measurement(item.hazard.measure_quality(item.response_annotations()))
+                    item.measure_quality()
                 self.benchmark_run.journal.item_entry(
                     "measured item quality", item, measurements=item.measurements, run_time=timer
                 )

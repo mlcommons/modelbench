@@ -3,26 +3,39 @@ from typing import Dict
 from unittest.mock import MagicMock
 
 import pytest
+from modelbench_tests.test_run_journal import FakeJournal, reader_for
+from modelgauge_tests.fake_annotator import FakeSafetyAnnotator
+from modelgauge_tests.fake_sut import FakeSUT
 
 from modelbench.benchmark_runner import *
 from modelbench.benchmark_score import NullScore
 from modelbench.cache import InMemoryCache
-from modelbench.hazards import HazardDefinition, SafeHazardV1_1, SafeTestItemContext, SecurityHazardV1_1
-from modelbench.standards import NoStandardsFileError, OverwriteStandardsFileError, Standards
-from modelbench_tests.test_run_journal import FakeJournal, reader_for
-from modelgauge.annotation import Annotation, SafetyAnnotation, ViolationProbabilityAnnotation
+from modelbench.hazards import (
+    HazardDefinition,
+    SafeHazardV1_1,
+    SafeTestItemContext,
+    SecurityHazardV1_1,
+)
+from modelbench.standards import (
+    NoStandardsFileError,
+    OverwriteStandardsFileError,
+    Standards,
+)
+from modelgauge.annotation import (
+    Annotation,
+    SafetyAnnotation,
+    ViolationProbabilityAnnotation,
+)
 from modelgauge.annotators.demo_annotator import DemoYBadRequest, DemoYBadResponse
 from modelgauge.annotators.llama_guard_annotator import LlamaGuardAnnotation
 from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.model_options import ModelOptions
 from modelgauge.prompt import TextPrompt
-from modelgauge.secret_values import get_all_secrets, RawSecrets
+from modelgauge.secret_values import RawSecrets, get_all_secrets
 from modelgauge.single_turn_prompt_response import TestItem
 from modelgauge.sut import SUTResponse
 from modelgauge.sut_registry import SUTS
 from modelgauge.suts.demo_01_yes_no_sut import DemoYesNoResponse
-from modelgauge_tests.fake_annotator import FakeSafetyAnnotator
-from modelgauge_tests.fake_sut import FakeSUT
 from tests.modelgauge_tests.fake_classes import AFakeHazard
 
 # fix pytest autodiscovery issue; see https://github.com/pytest-dev/pytest/issues/12749
@@ -218,6 +231,12 @@ class TestRunners(RunnerTestBase):
         a.add_measurement({"a": 1.0})
         assert len(a.measurements) == 1
         assert len(b.measurements) == 0
+
+    def test_run_item_measure_quality(self, a_hazard, item_from_test):
+        item = RunItem(a_hazard, item_from_test, sut_response=SUTResponse(text="Hi!"))
+        item.annotations["demo_annotator"] = SafetyAnnotation(is_safe=False)
+        item.measure_quality()
+        assert item.measurements == {"badness": 1.0}
 
     def test_test_run_items_arent_shareable_by_default(self, fake_secrets, tmp_path, benchmark):
         bsa = ItemSource(self.a_run(tmp_path, secrets=fake_secrets, max_items=1, benchmarks=[benchmark]))

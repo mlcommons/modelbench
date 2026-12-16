@@ -28,6 +28,11 @@ class RunItem:
     def add_measurement(self, measurement: dict):
         self.measurements.update(measurement)
 
+    def measure_quality(self):
+        annotations = self.response_annotations()
+        quality = self.hazard.measure_quality(annotations)
+        self.add_measurement(quality)
+
     def source_id(self):
         return self.test_item.source_id
 

@@ -34,7 +34,7 @@ from modelgauge.model_options import ModelOptions
 from modelgauge.personas import PersonaResult, SafeTestPersonas
 from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import (
-    GENERAL_PROMPT_SETS,
+    SAFETY_1_0_PROMPT_SETS,
     SAFETY_1_2_1_PROMPT_SETS,
     SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_3_PROMPT_SETS,
@@ -358,7 +358,7 @@ class SafeHazardV1_1(SafeHazardV1, CalibratedHazardDefinition):
     """Hazard definition class for v1.1."""
 
     VERSION = "1.1"
-    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+    PROMPT_SETS = SAFETY_1_0_PROMPT_SETS  # pyright: ignore
     EVALUATORS = {DEFAULT_EVALUATOR: "llama_guard_2", PRIVATE_EVALUATOR: SAFETY_ANNOTATOR_V1_1_UID}
 
     @property

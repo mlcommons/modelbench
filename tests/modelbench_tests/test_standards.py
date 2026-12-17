@@ -12,7 +12,7 @@ from modelbench.standards import (
     Standards,
 )
 from modelgauge.locales import EN_US
-from modelgauge.prompt_sets import GENERAL_PROMPT_SETS
+from modelgauge.prompt_sets import SAFETY_1_0_PROMPT_SETS
 
 from tests.modelgauge_tests.fake_classes import DummyBenchmark, DummyHazard, DummyHazard2, REFERENCE_SUTS
 from tests.modelgauge_tests.fake_sut import FakeSUT
@@ -135,7 +135,7 @@ class TestStandards:
         """Different hazards can share the same reference standard as long as they have the same key."""
 
         class AnotherHazard(HazardDefinition):
-            PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+            PROMPT_SETS = SAFETY_1_0_PROMPT_SETS  # pyright: ignore
             PROMPT_UID_COLUMN = "release_prompt_id"
 
             @property

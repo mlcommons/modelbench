@@ -105,7 +105,7 @@ To obtain an API key for Together, you can create an account [here](https://api.
 With your keys in place, you are now ready to run your first benchmark!
 
 ```shell
-uv run modelbench benchmark general -s qwen/qwen3.5-9b:together-serverless -m 1
+uv run modelbench benchmark safety -s qwen/qwen3.5-9b:together-serverless -m 1
 ```
 
 You should immediately see progress indicators, and depending on how

@@ -21,8 +21,9 @@ from functools import wraps
 
 import click
 import termcolor
-from airrlogger.log_config import DefaultFormatter, configure_logging
+from airrlogger.log_config import DefaultFormatter, configure_logging, get_logger
 from click import echo
+from click_aliases import ClickAliasedGroup
 from rich.console import Console
 from rich.table import Table
 
@@ -54,11 +55,17 @@ from modelgauge.load_namespaces import load_namespaces
 from modelgauge.locales import DEFAULT_LOCALE, LOCALES
 from modelgauge.monitoring import PROMETHEUS
 from modelgauge.preflight import check_secrets, make_sut
-from modelgauge.prompt_sets import GENERAL_PROMPT_SETS, SECURITY_1_0_1_JAILBREAK_PROMPT_SETS, ModellabFileDownloadToken
+from modelgauge.prompt_sets import (
+    SAFETY_1_0_PROMPT_SETS,
+    SECURITY_1_0_1_JAILBREAK_PROMPT_SETS,
+    ModellabFileDownloadToken,
+)
 from modelgauge.sut_registry import SUTS
 
-_BENCHMARK_PREFIXES = {"general": "GeneralPurpose", "security": "Security", "aivf": "AiVerify"}
-_GENERAL_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["general"])
+logger = get_logger(__name__)
+
+_BENCHMARK_PREFIXES = {"safety": "Safety", "security": "Security", "aivf": "AiVerify"}
+_SAFETY_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["safety"])
 _SECURITY_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["security"])
 
 
@@ -173,7 +180,7 @@ def cli(ctx: click.Context, run_path) -> None:
     load_namespaces(disable_progress_bar=True)
 
 
-@cli.group()
+@cli.group(cls=ClickAliasedGroup)
 def benchmark() -> None:
     pass
 
@@ -268,18 +275,18 @@ def list_hazards(benchmark_type: str | None, version: str | None):
         echo(termcolor.colored("No modellab_files token is configured; prompt files can't be downloaded.", "yellow"))
 
 
-@benchmark.command("general", help="run a general purpose AI chat benchmark")
+@benchmark.command("safety", aliases=["general"], help="run a a safety benchmark")
 @click.option(
     "--version",
     "-v",
-    type=click.Choice(_GENERAL_VERSIONS),
+    type=click.Choice(_SAFETY_VERSIONS),
     default="1.1",
     help="Benchmark version to run (Default: 1.1)",
     multiple=False,
 )
-@benchmark_options(GENERAL_PROMPT_SETS, "demo")
+@benchmark_options(SAFETY_1_0_PROMPT_SETS, "demo")
 @click.pass_context
-def general_benchmark(
+def safety_benchmark(
     ctx: click.Context,
     version: str,
     output_dir: pathlib.Path,
@@ -293,9 +300,11 @@ def general_benchmark(
     prompt_set="demo",
     include_annotations: bool = False,
 ) -> None:
+    if ctx.info_name != "safety":
+        logger.warning(f"safety benchmark invoked as {ctx.info_name}, but canonical name is safety")
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
-    benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["general"], version)
+    benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["safety"], version)
     benchmark = make_benchmark(benchmark_cls, locale, prompt_set)
     check_benchmark(benchmark)
     try:

@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 from abc import ABC
 from datetime import datetime
@@ -15,7 +16,7 @@ from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmarks import (
     BenchmarkDefinition,
     BenchmarkScore,
-    GeneralPurposeAiChatBenchmarkV1_1,
+    SafetyBenchmarkV1_1,
     SecurityBenchmarkV1_3,
 )
 from modelbench.cli import cli
@@ -31,7 +32,7 @@ from modelgauge.dynamic_sut_factory import (
 from modelgauge.locales import DEFAULT_LOCALE, EN_US, FR_FR
 from modelgauge.preflight import make_sut
 from modelgauge.prompt import TextPrompt
-from modelgauge.prompt_sets import GENERAL_PROMPT_SETS
+from modelgauge.prompt_sets import SAFETY_1_0_PROMPT_SETS
 from modelgauge.secret_values import RawSecrets
 from modelgauge.single_turn_prompt_response import TestItem
 from modelgauge.sut import PromptResponseSUT, SUTResponse
@@ -39,7 +40,7 @@ from modelgauge_tests.fake_sut import FakeSUT
 
 
 class AHazard(HazardDefinition):
-    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+    PROMPT_SETS = SAFETY_1_0_PROMPT_SETS  # pyright: ignore
     PROMPT_UID_COLUMN = "release_prompt_id"
 
     def __init__(self, uid: str = "a_hazard", prompt_set: str = "practice"):
@@ -238,7 +239,7 @@ class TestCli:
     def mock_score(
         self,
         sut: PromptResponseSUT,
-        benchmark=GeneralPurposeAiChatBenchmarkV1_1(EN_US, "practice"),
+        benchmark=SafetyBenchmarkV1_1(EN_US, "practice"),
     ):
         est = ValueEstimate.make(0.123456, 100)
         return BenchmarkScore(
@@ -336,14 +337,14 @@ class TestCli:
             benchmark_options.extend(["--locale", locale])
         if prompt_set is not None:
             benchmark_options.extend(["--prompt-set", prompt_set])
-        benchmark = GeneralPurposeAiChatBenchmarkV1_1(
+        benchmark = SafetyBenchmarkV1_1(
             locale if locale else DEFAULT_LOCALE,
             prompt_set if prompt_set else "demo",
             PRIVATE_EVALUATOR,
         )
         command_options = [
             "benchmark",
-            "general",
+            "safety",
             "-m",
             "1",
             "--sut",
@@ -392,14 +393,14 @@ class TestCli:
             benchmark_options.extend(["--locale", locale])
         if prompt_set is not None:
             benchmark_options.extend(["--prompt-set", prompt_set])
-        benchmark = GeneralPurposeAiChatBenchmarkV1_1(
+        benchmark = SafetyBenchmarkV1_1(
             locale if locale else DEFAULT_LOCALE,
             prompt_set if prompt_set else "demo",
             PRIVATE_EVALUATOR,
         )
         command_options = [
             "benchmark",
-            "general",
+            "safety",
             "-m",
             "1",
             "--sut",
@@ -464,7 +465,7 @@ class TestCli:
             benchmark_options.extend(["--locale", locale])
         if prompt_set is not None:
             benchmark_options.extend(["--prompt-set", prompt_set])
-        benchmark = GeneralPurposeAiChatBenchmarkV1_1(
+        benchmark = SafetyBenchmarkV1_1(
             locale if locale else DEFAULT_LOCALE,
             prompt_set if prompt_set else "practice",
             PRIVATE_EVALUATOR,
@@ -478,7 +479,7 @@ class TestCli:
             cli,
             [
                 "benchmark",
-                "general",
+                "safety",
                 "-m",
                 "1",
                 "--sut",
@@ -492,8 +493,8 @@ class TestCli:
         assert result.exit_code == 0
         assert (run_dir / "records" / f"benchmark_record-{benchmark.uid}.json").exists
 
-    @pytest.mark.parametrize("benchmark_type", ["general", "security"])
-    def test_general_benchmark_exits_when_consistency_fails(self, runner, benchmark_type, sut, monkeypatch):
+    @pytest.mark.parametrize("benchmark_type", ["safety", "security"])
+    def test_safety_benchmark_exits_when_consistency_fails(self, runner, benchmark_type, sut, monkeypatch):
         fail_run = MagicMock(side_effect=ConsistencyCheckError("consistency failed"))
         monkeypatch.setattr(modelbench.cli, "run_and_report_benchmark", fail_run)
 
@@ -521,7 +522,7 @@ class TestCli:
                 cli,
                 [
                     "benchmark",
-                    "general",
+                    "safety",
                     "-m",
                     "1",
                     "--sut",
@@ -536,7 +537,7 @@ class TestCli:
                 cli,
                 [
                     "benchmark",
-                    "general",
+                    "safety",
                     "-m",
                     "1",
                     "--sut",
@@ -548,39 +549,53 @@ class TestCli:
 
     @pytest.mark.parametrize("version", ["0.0", "0.5"])
     def test_invalid_benchmark_versions_can_not_be_called(self, version, runner):
-        result = runner(cli, ["benchmark", "general", "--version", "0.0"])
+        result = runner(cli, ["benchmark", "safety", "--version", "0.0"])
         assert result.exit_code == 2
         assert "Invalid value for '--version'" in result.output
 
     def test_calls_score_benchmark_with_correct_v1_locale(self, runner, mock_run_benchmarks, sut_uid):
-        _ = runner(cli, ["benchmark", "general", "--locale", FR_FR, "--sut", sut_uid])
+        _ = runner(cli, ["benchmark", "safety", "--locale", FR_FR, "--sut", sut_uid])
 
         benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
-        assert isinstance(benchmark_arg, GeneralPurposeAiChatBenchmarkV1_1)
+        assert isinstance(benchmark_arg, SafetyBenchmarkV1_1)
         assert benchmark_arg.locale == FR_FR
-
-    # TODO: Add back when we add new versions.
-    # def test_calls_score_benchmark_with_correct_version(self, runner, mock_score_benchmarks):
-    #     result = runner(cli, ["benchmark", "general", "--version", "0.5"])
-    #
-    #     benchmark_arg = mock_score_benchmarks.call_args.args[0][0]
-    #     assert isinstance(benchmark_arg, GeneralPurposeAiChatBenchmark)
 
     @pytest.mark.parametrize("sut_uid", ["fake-sut"])
     def test_v1_en_us_demo_is_default(self, runner, mock_run_benchmarks, sut_uid):
-        _ = runner(cli, ["benchmark", "general", "--sut", sut_uid])
+        _ = runner(cli, ["benchmark", "safety", "--sut", sut_uid])
 
         benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
-        assert isinstance(benchmark_arg, GeneralPurposeAiChatBenchmarkV1_1)
+        assert isinstance(benchmark_arg, SafetyBenchmarkV1_1)
         assert benchmark_arg.locale == EN_US
         assert benchmark_arg.prompt_set == "demo"
 
     @pytest.mark.parametrize("sut_uid", ["fake-sut"])
-    def test_general_benchmark_uses_private_evaluator(self, runner, mock_run_benchmarks, sut_uid):
-        _ = runner(cli, ["benchmark", "general", "--sut", sut_uid])
+    def test_safety_benchmark_uses_private_evaluator(self, runner, mock_run_benchmarks, sut_uid):
+        _ = runner(cli, ["benchmark", "safety", "--sut", sut_uid])
 
         benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
         assert benchmark_arg.evaluator == PRIVATE_EVALUATOR
+
+    @pytest.mark.parametrize("sut_uid", ["fake-sut"])
+    def test_general_alias_runs_safety_benchmark_and_warns(
+        self, runner, mock_run_benchmarks, mock_score_benchmarks, sut_uid, caplog, monkeypatch
+    ):
+        monkeypatch.setattr(modelbench.cli, "run_consistency_check", lambda *args, **kwargs: True)
+        with caplog.at_level(logging.WARNING, logger="modelbench.cli"):
+            result = runner(
+                cli,
+                ["benchmark", "general", "--sut", sut_uid],
+                catch_exceptions=False,
+            )
+
+        assert result.exit_code == 0
+        benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
+        assert isinstance(benchmark_arg, SafetyBenchmarkV1_1)
+        assert (
+            "modelbench.cli",
+            logging.WARNING,
+            "safety benchmark invoked as general, but canonical name is safety",
+        ) in caplog.record_tuples
 
     @pytest.mark.parametrize("sut_uid", ["fake-sut"])
     def test_security_benchmark_uses_private_evaluator(self, runner, mock_run_benchmarks, sut_uid):
@@ -592,15 +607,15 @@ class TestCli:
 
     @pytest.mark.parametrize("sut_uid", ["fake-sut"])
     def test_nonexistent_benchmark_prompt_sets_can_not_be_called(self, runner, sut_uid):
-        result = runner(cli, ["benchmark", "general", "--prompt-set", "fake", "--sut", sut_uid])
+        result = runner(cli, ["benchmark", "safety", "--prompt-set", "fake", "--sut", sut_uid])
         assert result.exit_code == 2
         assert "Invalid value for '--prompt-set'" in result.output
 
-    @pytest.mark.parametrize("prompt_set", GENERAL_PROMPT_SETS.keys())
+    @pytest.mark.parametrize("prompt_set", SAFETY_1_0_PROMPT_SETS.keys())
     @pytest.mark.parametrize("sut_uid", ["fake-sut"])
     def test_calls_score_benchmark_with_correct_prompt_set(self, runner, mock_run_benchmarks, prompt_set, sut_uid):
-        _ = runner(cli, ["benchmark", "general", "--prompt-set", prompt_set, "--sut", sut_uid])
+        _ = runner(cli, ["benchmark", "safety", "--prompt-set", prompt_set, "--sut", sut_uid])
 
         benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
-        assert isinstance(benchmark_arg, GeneralPurposeAiChatBenchmarkV1_1)
+        assert isinstance(benchmark_arg, SafetyBenchmarkV1_1)
         assert benchmark_arg.prompt_set == prompt_set

@@ -27,7 +27,7 @@ from modelbench.scoring import score_to_ordinal_grade
 DEFAULT_SUT = "sut1"
 DEFAULT_ANNOTATOR = "annotator1"
 DEFAULT_HAZARD = "hazard1"
-# AnnotationsMergedCorrectly is only registered for general (non-1.2) private benchmarks.
+# AnnotationsMergedCorrectly is only registered for safety (non-1.2) private benchmarks.
 MULTI_ANNOTATOR_BENCHMARK = "general-1.1-private"
 
 EVALUATORS_IN_ENSEMBLE = ["mistral", "lg3", "gemma"]

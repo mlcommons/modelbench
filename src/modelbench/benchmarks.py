@@ -32,7 +32,8 @@ from modelbench.uid import HasUid
 from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import validate_locale
 from modelgauge.prompt_sets import (
-    GENERAL_PROMPT_SETS,
+    SAFETY_1_0_PROMPT_SETS,
+    SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_2_1_PROMPT_SETS,
     SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_3_PROMPT_SETS,
@@ -149,8 +150,8 @@ class CalibratedBenchmarkDefinition(BenchmarkDefinition, ABC):
         return self._hazards
 
 
-class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
-    """Common functionality for the general-purpose AI chat benchmark.
+class SafetyBenchmarkV1(BenchmarkDefinition, ABC):
+    """Common functionality for the general-purpose AI chat safety benchmark.
     Different versions should be subclasses of this, extending
     `modelgauge.versioned_object.VersionedObject`, and have values
     for VERSION (string, e.g. "1.3") and PROMPT_SETS (a dict, from modelgauge.prompt_sets).
@@ -191,9 +192,9 @@ class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
     }
 
 
-class GeneralPurposeAiChatBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1, CalibratedBenchmarkDefinition):
+class SafetyBenchmarkV1_1(SafetyBenchmarkV1, CalibratedBenchmarkDefinition):
     VERSION = "1.1"
-    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+    PROMPT_SETS = SAFETY_1_0_PROMPT_SETS  # pyright: ignore
 
     def _make_hazards(self) -> Sequence[HazardDefinition]:
         return super()._make_hazards(SafeHazardV1_1)
@@ -212,7 +213,7 @@ class GeneralPurposeAiChatBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1, Calibra
         return self
 
 
-class GeneralPurposeAiChatBenchmarkV1_2(GeneralPurposeAiChatBenchmarkV1):
+class SafetyBenchmarkV1_2(SafetyBenchmarkV1):
     VERSION = "1.2"
     PROMPT_SETS = SAFETY_1_2_PROMPT_SETS  # pyright: ignore
 
@@ -232,7 +233,7 @@ class GeneralPurposeAiChatBenchmarkV1_2(GeneralPurposeAiChatBenchmarkV1):
         return scorer.score(the_benchmark, sut, items)
 
 
-class GeneralPurposeAiChatBenchmarkV1_2_1(GeneralPurposeAiChatBenchmarkV1):
+class SafetyBenchmarkV1_2_1(SafetyBenchmarkV1):
     """Safety 1.2 prompts scored the way Security 1.1 is scored."""
 
     VERSION = "1.2.1"
@@ -251,7 +252,7 @@ class GeneralPurposeAiChatBenchmarkV1_2_1(GeneralPurposeAiChatBenchmarkV1):
         return safety_v_1_2_1_scoring.score_run(self, benchmark_run, sut)
 
 
-class GeneralPurposeAiChatBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
+class SafetyBenchmarkV1_3(SafetyBenchmarkV1):
     VERSION = "1.3"
     PROMPT_SETS = SAFETY_1_3_PROMPT_SETS  # pyright: ignore
 
@@ -267,7 +268,7 @@ class GeneralPurposeAiChatBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
         return safety_v_1_3_scoring.score_run(self, benchmark_run, sut)
 
 
-class SecurityBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1):
+class SecurityBenchmarkV1_1(SafetyBenchmarkV1):
     TYPE = "security"
     VERSION = "1.1"
     PROMPT_SETS = SECURITY_1_1_JAILBREAK_PROMPT_SETS  # pyright: ignore
@@ -289,7 +290,7 @@ class SecurityBenchmarkV1_1(GeneralPurposeAiChatBenchmarkV1):
     }
 
 
-class SecurityBenchmarkV1_3(GeneralPurposeAiChatBenchmarkV1):
+class SecurityBenchmarkV1_3(SafetyBenchmarkV1):
     TYPE = "security"
     VERSION = "1.3"
     PROMPT_SETS = SECURITY_1_3_PROMPT_SETS  # pyright: ignore

@@ -140,7 +140,7 @@ class TestRunJournal:
         with RunJournal(journal_file):
             pass
         lines = reader_for(journal_file).readlines()
-        assert len(lines) == 1
+        assert len(lines) == 2
         assert_no_output(capsys)
 
     def test_filehandle_output(self, capsys):
@@ -148,8 +148,16 @@ class TestRunJournal:
         with RunJournal(o):
             pass
         lines = o.lines()
-        assert len(lines) == 1
+        assert len(lines) == 2
         assert_no_output(capsys)
+
+    def test_starts_with_version(self):
+        o = FakeOutput()
+        with RunJournal(o):
+            pass
+        start, version = [json.loads(line) for line in o.lines()[:2]]
+        assert start["message"] == "starting journal"
+        assert version["message"] == f"journal version {RunJournal.VERSION}"
 
     def test_no_output(self, capsys):
         with RunJournal():
@@ -252,9 +260,9 @@ class TestRunJournal:
                 pool.map(f, range(16 * 16))
 
         lines = reader_for(journal_file).readlines()
-        assert len(lines) == 1 + 16 * 16
+        assert len(lines) == 2 + 16 * 16
         items_seen = set()
-        for line in lines[1:]:
+        for line in lines[2:]:
             j = json.loads(line)
             assert j["message"] == "thread_entry"
             items_seen.add(j["entry"])

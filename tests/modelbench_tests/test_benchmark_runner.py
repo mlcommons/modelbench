@@ -735,6 +735,7 @@ class TestRunJournaling(RunnerTestBase):
         # other messages are also there.
         assert messages == [
             "starting journal",
+            f"journal version {RunJournal.VERSION}",
             "starting run",
             "hazard info",
             "running pipeline",

@@ -5,7 +5,7 @@ from contextlib import AbstractContextManager
 from datetime import datetime, timezone
 from enum import Enum
 from io import IOBase, TextIOWrapper
-from typing import Sequence, Mapping, Any
+from typing import Any, Mapping, Sequence
 from unittest.mock import MagicMock
 
 from pydantic import BaseModel
@@ -66,6 +66,9 @@ def journal_reader(path):
 
 class RunJournal(AbstractContextManager):
 
+    # see docs/run-journal.md for info about versions
+    VERSION = "2.0"
+
     def __init__(self, output=None):
         super().__init__()
         if isinstance(output, IOBase):
@@ -81,6 +84,8 @@ class RunJournal(AbstractContextManager):
         self.output_lock = threading.Lock()
 
         self.raw_entry("starting journal")
+        # on its own line in case scripts match "starting journal" as the whole entry
+        self.raw_entry(f"journal version {RunJournal.VERSION}")
 
     def raw_entry(self, message, **kwargs):
         if self.filehandle:

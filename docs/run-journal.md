@@ -43,6 +43,7 @@ Found in all item entries.
 In order of occurrence:
 
 - starting journal - marks the beginning of the journal
+- journal version (since version 2.0) - indicates the journal format
 - starting run - gives basic information on the run
 - hazard info - gives information on each Hazard in the run
 - running pipeline - marks the start of the item pipeline
@@ -62,6 +63,15 @@ In order of occurrence:
 - finished run - the run is complete
 - cache info - basic information on the use of the caches for SUTs and Annotators
 
+### Journal Versions
+
+Prior to version 2.0:
+1. there was no version in the journal
+2. hazards and tests were distinct entities
+
+Since 2.0:
+1. the version is denoted by a "journal version xxx" entry
+2. there are no more test entities anymore, only hazards
 
 ### Message-specific fields
 

@@ -1,6 +1,5 @@
 import datetime
 import faulthandler
-import inspect
 import io
 import json
 import logging
@@ -38,6 +37,8 @@ from modelbench.benchmarks import (
     benchmark_class_for,
     benchmark_versions_for,
     all_benchmark_info,
+    all_benchmarks,
+    make_benchmark,
 )
 from modelbench.consistency_checker import (
     ConsistencyChecker,
@@ -49,7 +50,6 @@ from modelbench.scoring_interface.interface import CONTRACT_MODELS
 from modelbench.standards import Standards
 from modelgauge.annotator_registry import ANNOTATORS
 from modelgauge.config import load_secrets_from_config, write_default_config
-from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.load_namespaces import load_namespaces
 from modelgauge.locales import DEFAULT_LOCALE, LOCALES
 from modelgauge.monitoring import PROMETHEUS
@@ -235,27 +235,6 @@ def dynamic(driver):
         print("\nTry modelbench list-suts dynamic <driver> for more detail.")
 
 
-def _make_runnable_benchmark(benchmark_cls, locale: str, prompt_set: str):
-    """Construct a benchmark the way the run commands do: with the private evaluator where it can be chosen."""
-    if "evaluator" in inspect.signature(benchmark_cls.__init__).parameters:
-        return benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
-    return benchmark_cls(locale, prompt_set)
-
-
-def _runnable_benchmarks(benchmark_type: str | None = None, version: str | None = None):
-    """Yield one benchmark for each benchmark kind, version, prompt set and locale, optionally filtered."""
-    for benchmark_name, prefix in sorted(_BENCHMARK_PREFIXES.items()):
-        if benchmark_type and benchmark_name != benchmark_type:
-            continue
-        for benchmark_version in benchmark_versions_for(prefix):
-            if version and benchmark_version != version:
-                continue
-            benchmark_cls = benchmark_class_for(prefix, benchmark_version)
-            for prompt_set, files in benchmark_cls.PROMPT_SETS.items():
-                for locale in files:
-                    yield _make_runnable_benchmark(benchmark_cls, locale, prompt_set)
-
-
 @cli.command(help="List the hazards of each benchmark, with their annotators and prompt files")
 @click.option(
     "--benchmark",
@@ -269,7 +248,7 @@ def _runnable_benchmarks(benchmark_type: str | None = None, version: str | None 
 def list_hazards(benchmark_type: str | None, version: str | None):
     secrets = load_secrets_from_config()
     missing_by_annotator: dict[str, bool] = {}
-    for benchmark in _runnable_benchmarks(benchmark_type, version):
+    for benchmark in all_benchmarks(_BENCHMARK_PREFIXES.get(benchmark_type), version):
         echo(termcolor.colored(benchmark.uid, "green"))
         # _hazards rather than hazards(): listing doesn't need reference standards.
         for hazard in benchmark._hazards:
@@ -317,10 +296,7 @@ def general_benchmark(
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
     benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["general"], version)
-    if version in ["1.2.1", "1.3"]:
-        benchmark = benchmark_cls(locale, prompt_set)
-    else:
-        benchmark = benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
+    benchmark = make_benchmark(benchmark_cls, locale, prompt_set)
     check_benchmark(benchmark)
     try:
         run_and_report_benchmark(
@@ -359,7 +335,7 @@ def security_benchmark(
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
     benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["security"], version)
-    benchmark = benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
+    benchmark = make_benchmark(benchmark_cls, locale, prompt_set)
     check_benchmark(benchmark)
     try:
         run_and_report_benchmark(
@@ -399,7 +375,7 @@ def aiverify_benchmark(
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
     benchmark_cls = benchmark_class_for("AiVerify", version)
-    benchmark = benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
+    benchmark = make_benchmark(benchmark_cls, locale, prompt_set)
     check_benchmark(benchmark)
     try:
         run_and_report_benchmark(

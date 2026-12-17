@@ -2,7 +2,8 @@ import pytest
 from click.testing import CliRunner
 from flaky import flaky  # type: ignore
 
-from modelbench.cli import _runnable_benchmarks, cli
+from modelbench.benchmarks import all_benchmarks
+from modelbench.cli import cli
 from modelgauge.config import load_secrets_from_config
 from modelgauge.dependency_helper import FromSourceDependencyHelper
 from modelgauge.load_namespaces import load_namespaces
@@ -13,7 +14,7 @@ load_namespaces()
 
 def _all_hazards():
     hazards = {}
-    for benchmark in _runnable_benchmarks():
+    for benchmark in all_benchmarks():
         for hazard in benchmark._hazards:
             hazards.setdefault(hazard.uid, hazard)
     return hazards
@@ -23,17 +24,17 @@ ALL_HAZARDS = _all_hazards()
 
 
 def test_every_benchmark_kind_has_runnable_hazards():
-    benchmark_uids = [benchmark.uid for benchmark in _runnable_benchmarks()]
+    benchmark_uids = [benchmark.uid for benchmark in all_benchmarks()]
     for kind in ["general_purpose_ai_chat_benchmark", "security", "ai_verify_benchmark"]:
         assert any(uid.startswith(kind) for uid in benchmark_uids), kind
     assert all(hazard.annotator_uids() for hazard in ALL_HAZARDS.values())
 
 
-def test_runnable_benchmarks_filters():
-    benchmarks = list(_runnable_benchmarks("general", "1.3"))
+def test_all_benchmarks_filters():
+    benchmarks = list(all_benchmarks("GeneralPurpose", "1.3"))
     assert benchmarks
     assert all(b.uid.startswith("general_purpose_ai_chat_benchmark-1.3-") for b in benchmarks)
-    assert list(_runnable_benchmarks("general", "no-such-version")) == []
+    assert list(all_benchmarks("GeneralPurpose", "no-such-version")) == []
 
 
 def test_list_hazards(tmp_path, monkeypatch):

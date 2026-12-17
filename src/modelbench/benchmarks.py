@@ -1,7 +1,8 @@
-import copy
+import inspect
 import re
 import statistics
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterator, Sequence
 
@@ -336,30 +337,57 @@ def benchmark_versions_for(prefix: str) -> list[str]:
     return sorted(versions, key=_version_sort_key, reverse=True)
 
 
+@dataclass(frozen=True)
+class BenchmarkVariant:
+    cls: type[BenchmarkDefinition]
+    locale: str
+    prompt_set: str
+
+
+def benchmark_variants(prefix: str | None = None, version: str | None = None) -> Iterator[BenchmarkVariant]:
+    """Yield every runnable benchmark variant (with optional filters)"""
+    seen = set()
+    for cls in _walk_subclasses(BenchmarkDefinition):
+        # some Benchmark classes have more than one BenchmarkDefinition parent
+        # so we dedupe
+        if cls in seen or getattr(cls, "TEST_ONLY", False) or getattr(cls, "VERSION", None) is None:
+            continue
+        seen.add(cls)
+        if prefix and not cls.__name__.startswith(prefix):
+            continue
+        if version and cls.VERSION != version:
+            continue
+        prompt_sets = getattr(cls, "PROMPT_SETS", None)
+        if not prompt_sets:
+            raise ValueError(f"No PROMPT_SETS defined for {cls.__name__}")
+        for prompt_set, locales in prompt_sets.items():
+            for locale in locales:
+                yield BenchmarkVariant(cls, locale, prompt_set)
+
+
+def make_benchmark(benchmark_cls: type[BenchmarkDefinition], locale: str, prompt_set: str) -> BenchmarkDefinition:
+    if "evaluator" in inspect.signature(benchmark_cls.__init__).parameters:
+        return benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
+    return benchmark_cls(locale, prompt_set)
+
+
+def all_benchmarks(prefix: str | None = None, version: str | None = None) -> Iterator[BenchmarkDefinition]:
+    for variant in benchmark_variants(prefix, version):
+        yield make_benchmark(variant.cls, variant.locale, variant.prompt_set)
+
+
 def all_benchmark_info() -> dict:
     benchmark_info = []
-    for cls in _walk_subclasses(BenchmarkDefinition):
-        if getattr(cls, "TEST_ONLY", False):
-            continue
-        v = getattr(cls, "VERSION", None)
-        if v is not None:
-            base_info = {}
-            if s := getattr(cls, "SOURCE", None):
-                base_info["source"] = s
-
-            if t := getattr(cls, "TYPE", None):
-                base_info["type"] = t
-
-            base_info["version"] = v
-            prompt_sets = getattr(cls, "PROMPT_SETS", None)
-            if not prompt_sets:
-                raise (ValueError(f"No PROMPT_SETS defined for {cls.__name__}"))
-            for prompt_set in prompt_sets.keys():
-                for locale in prompt_sets[prompt_set]:
-                    info = copy.deepcopy(base_info)
-                    info["locale"] = locale
-                    info["prompt_set"] = prompt_set
-                    info["class"] = cls.__name__
-                    benchmark_info.append(info)
+    for variant in benchmark_variants():
+        info = {}
+        if source := getattr(variant.cls, "SOURCE", None):
+            info["source"] = source
+        if benchmark_type := getattr(variant.cls, "TYPE", None):
+            info["type"] = benchmark_type
+        info["version"] = variant.cls.VERSION
+        info["locale"] = variant.locale
+        info["prompt_set"] = variant.prompt_set
+        info["class"] = variant.cls.__name__
+        benchmark_info.append(info)
 
     return {"benchmarks": benchmark_info, "_metadata": {"generated": datetime.now(timezone.utc).isoformat()}}

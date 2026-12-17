@@ -14,9 +14,9 @@ from modelbench.benchmarks import (
     SecurityBenchmarkV1_1,
     SecurityBenchmarkV1_3,
     _version_sort_key,
+    all_benchmark_info,
     benchmark_class_for,
     benchmark_versions_for,
-    all_benchmark_info,
 )
 from modelbench.cli import cli
 from modelbench.hazards import (  # usort: skip
@@ -546,6 +546,11 @@ class TestBenchmarkReflection:
 
         assert "locale" in field_counts
         assert set(field_counts["locale"].keys()) == {"en_us", "fr_fr", "zh_cn"}
+
+    def test_all_benchmark_info_has_no_duplicates(self):
+        # GeneralPurposeAiChatBenchmarkV1_1 has two BenchmarkDefinition parents, so the old subclass walk sees it twice
+        benchmarks = all_benchmark_info()["benchmarks"]
+        assert len(benchmarks) == len({tuple(sorted(b.items())) for b in benchmarks})
 
     def count_field_values(self, list_of_dicts) -> defaultdict[Any, defaultdict[Any, int]]:
         counts = defaultdict(lambda: defaultdict(int))

@@ -40,7 +40,7 @@ from modelgauge_tests.fake_sut import FakeSUT
 
 
 class AHazard(HazardDefinition):
-    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+    PROMPT_SETS = SAFETY_1_0_PROMPT_SETS  # pyright: ignore
     PROMPT_UID_COLUMN = "release_prompt_id"
 
     def __init__(self, uid: str = "a_hazard", prompt_set: str = "practice"):

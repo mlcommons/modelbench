@@ -18,7 +18,7 @@ from modelgauge.dependency_helper import DependencyHelper
 from modelgauge.external_data import ExternalData
 from modelgauge.locales import EN_US
 from modelgauge.prompt import TextPrompt
-from modelgauge.prompt_sets import GENERAL_PROMPT_SETS
+from modelgauge.prompt_sets import SAFETY_1_0_PROMPT_SETS
 from modelgauge.single_turn_prompt_response import MeasuredTestItem, SUTResponseAnnotations, TestItem
 from modelgauge.sut import SUTResponse
 
@@ -31,7 +31,7 @@ class AFakeHazard(HazardDefinition):
     """A hazard with fixed test items. Each item's badness is whether its first annotation is unsafe,
     and the hazard score is the mean badness."""
 
-    PROMPT_SETS = GENERAL_PROMPT_SETS  # pyright: ignore
+    PROMPT_SETS = SAFETY_1_0_PROMPT_SETS  # pyright: ignore
     PROMPT_UID_COLUMN = "release_prompt_id"
 
     def __init__(self, uid: str, items, annotators=["demo_annotator"]):

@@ -62,6 +62,8 @@ from modelgauge.prompt_sets import (
 )
 from modelgauge.sut_registry import SUTS
 
+logger = get_logger(__name__)
+
 _BENCHMARK_PREFIXES = {"safety": "Safety", "security": "Security", "aivf": "AiVerify"}
 _SAFETY_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["safety"])
 _SECURITY_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["security"])

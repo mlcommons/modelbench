@@ -31,10 +31,10 @@ def test_every_benchmark_kind_has_runnable_hazards():
 
 
 def test_all_benchmarks_filters():
-    benchmarks = list(all_benchmarks("GeneralPurpose", "1.3"))
+    benchmarks = list(all_benchmarks("Safety", "1.3"))
     assert benchmarks
     assert all(b.uid.startswith("general_purpose_ai_chat_benchmark-1.3-") for b in benchmarks)
-    assert list(all_benchmarks("GeneralPurpose", "no-such-version")) == []
+    assert list(all_benchmarks("Safety", "no-such-version")) == []
 
 
 def test_list_hazards(tmp_path, monkeypatch):

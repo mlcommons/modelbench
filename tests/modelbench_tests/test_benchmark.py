@@ -600,7 +600,7 @@ class TestCliVersionFlag:
                 "--run-path",
                 str(tmp_path),
                 "benchmark",
-                "general",
+                "safety",
                 "--version",
                 latest_version,
                 "--prompt-set",

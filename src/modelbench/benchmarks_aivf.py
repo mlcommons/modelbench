@@ -2,11 +2,12 @@ from datetime import datetime
 from typing import Sequence
 
 from modelbench.benchmark_score import NullScore
-from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1
+from modelbench.benchmarks import SafetyBenchmarkV1
 from modelbench.hazards import HazardDefinition, SafeHazardV1_3
 from modelbench.benchmarks import SafetyBenchmarkV1
 from modelbench.hazards import HazardDefinition
 from modelgauge.constants import DEFAULT_EVALUATOR
+from modelgauge.hazards import Hazards
 
 
 # this is copy-pasted from safety; it should be reconciled

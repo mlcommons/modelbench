@@ -22,7 +22,7 @@ from modelgauge.locales import EN_US, FR_FR
 from modelgauge.personas import PersonaResult, SafeTestPersonas
 from modelgauge.prompt import TextPrompt
 from modelgauge.prompt_sets import (  # usort: skip
-    GENERAL_PROMPT_SETS,
+    SAFETY_1_0_PROMPT_SETS,
     PROMPT_SET_DOWNLOAD_URL,
     SAFETY_1_2_PROMPT_SETS,
     prompt_set_to_filename,
@@ -97,7 +97,7 @@ class TestSafeHazardDependencies:
 
         assert len(dependencies) == 1
         key, dependency = next(iter(dependencies.items()))
-        assert key == GENERAL_PROMPT_SETS[prompt_set][EN_US]
+        assert key == SAFETY_1_0_PROMPT_SETS[prompt_set][EN_US]
         assert prompt_set_to_filename(prompt_set) in key
         assert dependency.source_url == f"{PROMPT_SET_DOWNLOAD_URL}/{key}.csv"
         assert dependency.headers is None

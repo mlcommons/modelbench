@@ -591,6 +591,8 @@ class TestCliVersionFlag:
         assert "'0.9' is not one of" in (result.output or "")
 
     def test_safety_accepts_current_version(self, tmp_path, sut_uid, monkeypatch):
+        latest_version = benchmark_versions_for("Safety")[0]
+        monkeypatch.setattr("modelbench.cli.run_and_report_benchmark", lambda *args, **kwargs: None)
         runner = CliRunner()
         result = runner.invoke(
             cli,
@@ -600,11 +602,14 @@ class TestCliVersionFlag:
                 "benchmark",
                 "general",
                 "--version",
-                "1.1",
+                latest_version,
+                "--prompt-set",
+                "practice",
                 "--sut",
                 sut_uid,
             ],
         )
+        assert result.exit_code == 0
         assert "Invalid value for '--version'" not in (result.output or "")
 
 

@@ -616,8 +616,6 @@ class SecurityHazardV1_3(SecurityHazardV1_1):
     }
 
 
-
-
 class HazardScoreBase(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     hazard_definition: HazardDefinition

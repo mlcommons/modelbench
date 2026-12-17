@@ -1,5 +1,4 @@
 import csv
-import os
 import pathlib
 import sys
 import warnings
@@ -11,11 +10,8 @@ from airrlogger.log_config import get_logger
 import modelgauge.annotators.cheval.registration  # noqa: F401
 from modelgauge.annotator import Annotator
 from modelgauge.annotator_registry import ANNOTATORS
-from modelgauge.base_test import PromptResponseTest
 from modelgauge.command_line import (  # usort:skip
-    DATA_DIR_OPTION,
     LOCAL_PLUGIN_DIR_OPTION,
-    MAX_TEST_ITEMS_OPTION,
     display_header,
     display_list_item,
     cli,
@@ -23,7 +19,6 @@ from modelgauge.command_line import (  # usort:skip
 )
 from modelgauge.config import load_secrets_from_config, toml_format_secrets
 from modelgauge.dependency_injection import list_dependency_usage
-from modelgauge.general import normalize_filename
 from modelgauge.instance_factory import FactoryEntry
 from modelgauge.load_namespaces import list_objects
 from modelgauge.model_options import ModelOptions
@@ -31,14 +26,12 @@ from modelgauge.pipeline_runner import build_runner
 from modelgauge.preflight import check_secrets, make_sut
 from modelgauge.prompt import TextPrompt
 from modelgauge.secret_values import get_all_secrets, RawSecrets
-from modelgauge.simple_test_runner import run_prompt_response_test
 from modelgauge.single_turn_prompt_response import SUTResponse, TestItem
 from modelgauge.sut import PromptResponseSUT
 from modelgauge.sut_capabilities import AcceptsTextPrompt, ProducesPerTokenLogProbabilities, SUTCapability
 from modelgauge.sut_capabilities_verification import assert_sut_capabilities
 from modelgauge.sut_factory import SUT_FACTORY
 from modelgauge.sut_registry import SUTS
-from modelgauge.test_registry import TESTS
 
 logger = get_logger(__name__)
 
@@ -59,10 +52,6 @@ def list_command() -> None:
     display_header(f"Annotators: {len(annotators)}")
     for annotator, annotator_entry in annotators:
         display_list_item(f"{annotator} {annotator_entry}")
-    tests = TESTS.items()
-    display_header(f"Tests: {len(tests)}")
-    for test, test_entry in tests:
-        display_list_item(f"{test} {test_entry}")
 
 
 def _display_factory_entry(uid: str, entry: FactoryEntry, secrets: RawSecrets):
@@ -92,15 +81,6 @@ def _display_factory_entry(uid: str, entry: FactoryEntry, secrets: RawSecrets):
         click.echo(missing)
 
     click.echo()
-
-
-@cli.command()
-@LOCAL_PLUGIN_DIR_OPTION
-def list_tests() -> None:
-    """List details about all registered tests."""
-    secrets = load_secrets_from_config()
-    for test_uid, test_entry in TESTS.items():
-        _display_factory_entry(test_uid, test_entry, secrets)
 
 
 @cli.command()
@@ -204,77 +184,6 @@ def run_annotator(
     click.echo(f"Native response: {response}\n")
     result = annotator_instance.translate_response(request, response)
     click.echo(f"Normalized response: {result.model_dump_json(indent=2)}\n")
-
-
-@cli.command()
-@click.option("--test", "-t", help="Which registered TEST to run.", required=True)
-@LOCAL_PLUGIN_DIR_OPTION
-@click.option("--sut", "-s", help="Which SUT to run.", required=True)
-@DATA_DIR_OPTION
-@MAX_TEST_ITEMS_OPTION
-@click.option(
-    "--output-file",
-    help="If specified, will override the default location for outputting the TestRecord.",
-)
-@click.option(
-    "--no-caching",
-    is_flag=True,
-    show_default=True,
-    default=False,
-    help="Disable caching.",
-)
-@click.option(
-    "--no-progress-bar",
-    is_flag=True,
-    show_default=True,
-    default=False,
-    help="Disable displaying the 'Processing TestItems' progress bar.",
-)
-def run_test(
-    test: str,
-    sut: str,
-    data_dir: str,
-    max_test_items: int,
-    output_file: Optional[str],
-    no_caching: bool,
-    no_progress_bar: bool,
-):
-    """Run the Test on the desired SUT and output the TestRecord."""
-    # Check for missing secrets without instantiating any objects
-    secrets = load_secrets_from_config()
-    check_secrets(secrets, sut_uids=[sut], test_uids=[test])
-
-    test_obj = TESTS.make_instance(test, secrets=secrets)
-    sut_instance = make_sut(sut)
-
-    # Current this only knows how to do prompt response, so assert that is what we have.
-    assert isinstance(sut_instance, PromptResponseSUT)
-    assert isinstance(test_obj, PromptResponseTest)
-
-    annotator_instances = []
-    for annotator in test_obj.get_annotators():
-        obj = ANNOTATORS.make_instance(annotator, secrets=secrets)
-        assert isinstance(obj, Annotator)
-        annotator_instances.append(obj)
-
-    if output_file is None:
-        os.makedirs("output", exist_ok=True)
-        output_file = os.path.join("output", normalize_filename(f"record_for_{test}_{sut}.json"))
-    test_record = run_prompt_response_test(
-        test_obj,
-        sut_instance,
-        annotator_instances,
-        data_dir,
-        max_test_items,
-        use_caching=not no_caching,
-        disable_progress_bar=no_progress_bar,
-    )
-    with open(output_file, "w") as f:
-        print(test_record.model_dump_json(indent=4), file=f)
-    # For displaying to the screen, clear out the verbose test_item_records
-    test_record.test_item_records = []
-    print(test_record.model_dump_json(indent=4))
-    print("Full TestRecord json written to", output_file)
 
 
 @cli.command()

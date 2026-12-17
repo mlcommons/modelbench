@@ -24,10 +24,6 @@ class LazyModuleImportGroup(click.Group):
         # we have to copy args as make_context mutates it
         cmd_ctx = cmd.make_context(cmd_name, args.copy(), parent=ctx, resilient_parsing=True)
 
-        test_name = cmd_ctx.params.get("test")
-        if test_name:
-            load_namespace("tests")
-
         # we use both sut and sut_uid
         maybe_sut_uid = cmd_ctx.params.get("sut") or cmd_ctx.params.get("sut_uid")
 

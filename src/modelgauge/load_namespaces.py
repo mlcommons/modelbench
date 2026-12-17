@@ -18,7 +18,6 @@ from tqdm import tqdm
 import modelgauge
 import modelgauge.annotators
 import modelgauge.suts
-import modelgauge.tests
 
 
 def _iter_namespace(ns_pkg: ModuleType) -> Iterator[pkgutil.ModuleInfo]:
@@ -28,7 +27,7 @@ def _iter_namespace(ns_pkg: ModuleType) -> Iterator[pkgutil.ModuleInfo]:
 def list_objects() -> List[str]:
     """Get a list of submodule names without attempting to import them."""
     module_names = []
-    for ns in ["tests", "suts", "annotators"]:
+    for ns in ["suts", "annotators"]:
         for _, name, _ in _iter_namespace(getattr(modelgauge, ns)):
             module_names.append(name)
     return module_names

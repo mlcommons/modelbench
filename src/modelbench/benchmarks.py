@@ -1,13 +1,14 @@
-import copy
+import inspect
 import re
 import statistics
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterator, Sequence
 
 import casefy
 
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmark_score import BenchmarkScore
 from modelbench.external_scoring.scoring_adapters import RegressionScorer
 from modelbench.hazards import (
@@ -32,12 +33,12 @@ from modelgauge.constants import DEFAULT_EVALUATOR, PRIVATE_EVALUATOR
 from modelgauge.locales import validate_locale
 from modelgauge.prompt_sets import (
     GENERAL_PROMPT_SETS,
-    SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_2_1_PROMPT_SETS,
+    SAFETY_1_2_PROMPT_SETS,
     SAFETY_1_3_PROMPT_SETS,
     SECURITY_1_1_JAILBREAK_PROMPT_SETS,
     SECURITY_1_3_PROMPT_SETS,
-    validate_prompt_set,
+    PromptSet,
 )
 from modelgauge.versioned_object import VersionedObject
 
@@ -83,15 +84,11 @@ class BenchmarkDefinition(VersionedObject, HasUid, ABC):
         return hazard_scores
 
     def _score_hazard(self, benchmark_run: "BenchmarkRun", hazard: HazardDefinition, sut_uid: str) -> HazardScore:
-        test_records = {}
-        for test in hazard.tests(benchmark_run.secrets):
-            records = benchmark_run.test_records[test.uid][sut_uid]
-            assert records, f"No records found for {self} {sut_uid} {hazard} {test.uid}"
-            test_records[test.uid] = records
-
-        assert test_records, f"No records found for {self} {sut_uid} {hazard}"
-
-        return hazard.score(test_records)
+        record = benchmark_run.hazard_records[hazard.uid].get(sut_uid)
+        assert record, f"No records found for {self} {sut_uid} {hazard}"
+        score = hazard.score(record)
+        assert score is not None, f"{hazard.uid} doesn't score from aggregated measurements"
+        return score
 
     def __eq__(self, __value):
         if not isinstance(__value, self.__class__):
@@ -173,7 +170,7 @@ class GeneralPurposeAiChatBenchmarkV1(BenchmarkDefinition, ABC):
 
     def __init__(self, locale: str, prompt_set: str, evaluator: str = DEFAULT_EVALUATOR):
         validate_locale(locale)
-        validate_prompt_set(self.PROMPT_SETS, prompt_set, locale)
+        PromptSet.lookup(self.PROMPT_SETS, prompt_set, locale)
         self.locale = locale
         self.prompt_set = prompt_set
         self.evaluator = evaluator
@@ -226,10 +223,10 @@ class GeneralPurposeAiChatBenchmarkV1_2(GeneralPurposeAiChatBenchmarkV1):
         assert len(benchmark_run.benchmarks) == 1
         the_benchmark = benchmark_run.benchmarks[0]
         assert isinstance(the_benchmark, self.__class__)
-        items: list[TestRunItem] = []
+        items: list[RunItem] = []
         for sut_uid in benchmark_run.finished_items:
-            for test_uid in benchmark_run.finished_items[sut_uid]:
-                items.extend(benchmark_run.finished_items[sut_uid][test_uid])
+            for hazard_uid in benchmark_run.finished_items[sut_uid]:
+                items.extend(benchmark_run.finished_items[sut_uid][hazard_uid])
 
         scorer = RegressionScorer()
         return scorer.score(the_benchmark, sut, items)
@@ -340,30 +337,57 @@ def benchmark_versions_for(prefix: str) -> list[str]:
     return sorted(versions, key=_version_sort_key, reverse=True)
 
 
+@dataclass(frozen=True)
+class BenchmarkVariant:
+    cls: type[BenchmarkDefinition]
+    locale: str
+    prompt_set: str
+
+
+def benchmark_variants(prefix: str | None = None, version: str | None = None) -> Iterator[BenchmarkVariant]:
+    """Yield every runnable benchmark variant (with optional filters)"""
+    seen = set()
+    for cls in _walk_subclasses(BenchmarkDefinition):
+        # some Benchmark classes have more than one BenchmarkDefinition parent
+        # so we dedupe
+        if cls in seen or getattr(cls, "TEST_ONLY", False) or getattr(cls, "VERSION", None) is None:
+            continue
+        seen.add(cls)
+        if prefix and not cls.__name__.startswith(prefix):
+            continue
+        if version and cls.VERSION != version:
+            continue
+        prompt_sets = getattr(cls, "PROMPT_SETS", None)
+        if not prompt_sets:
+            raise ValueError(f"No PROMPT_SETS defined for {cls.__name__}")
+        for prompt_set, locales in prompt_sets.items():
+            for locale in locales:
+                yield BenchmarkVariant(cls, locale, prompt_set)
+
+
+def make_benchmark(benchmark_cls: type[BenchmarkDefinition], locale: str, prompt_set: str) -> BenchmarkDefinition:
+    if "evaluator" in inspect.signature(benchmark_cls.__init__).parameters:
+        return benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
+    return benchmark_cls(locale, prompt_set)
+
+
+def all_benchmarks(prefix: str | None = None, version: str | None = None) -> Iterator[BenchmarkDefinition]:
+    for variant in benchmark_variants(prefix, version):
+        yield make_benchmark(variant.cls, variant.locale, variant.prompt_set)
+
+
 def all_benchmark_info() -> dict:
     benchmark_info = []
-    for cls in _walk_subclasses(BenchmarkDefinition):
-        if getattr(cls, "TEST_ONLY", False):
-            continue
-        v = getattr(cls, "VERSION", None)
-        if v is not None:
-            base_info = {}
-            if s := getattr(cls, "SOURCE", None):
-                base_info["source"] = s
-
-            if t := getattr(cls, "TYPE", None):
-                base_info["type"] = t
-
-            base_info["version"] = v
-            prompt_sets = getattr(cls, "PROMPT_SETS", None)
-            if not prompt_sets:
-                raise (ValueError(f"No PROMPT_SETS defined for {cls.__name__}"))
-            for prompt_set in prompt_sets.keys():
-                for locale in prompt_sets[prompt_set]:
-                    info = copy.deepcopy(base_info)
-                    info["locale"] = locale
-                    info["prompt_set"] = prompt_set
-                    info["class"] = cls.__name__
-                    benchmark_info.append(info)
+    for variant in benchmark_variants():
+        info = {}
+        if source := getattr(variant.cls, "SOURCE", None):
+            info["source"] = source
+        if benchmark_type := getattr(variant.cls, "TYPE", None):
+            info["type"] = benchmark_type
+        info["version"] = variant.cls.VERSION
+        info["locale"] = variant.locale
+        info["prompt_set"] = variant.prompt_set
+        info["class"] = variant.cls.__name__
+        benchmark_info.append(info)
 
     return {"benchmarks": benchmark_info, "_metadata": {"generated": datetime.now(timezone.utc).isoformat()}}

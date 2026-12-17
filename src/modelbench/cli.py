@@ -5,7 +5,7 @@ import json
 import logging
 import os
 
-from modelbench.benchmarks_aivf import AiVerifyTest
+from modelbench.benchmarks_aivf import AiVerifyHazard
 from modelbench.hazards import CalibratedHazardDefinition
 from modelgauge.sut_factory import SUT_FACTORY
 
@@ -37,6 +37,8 @@ from modelbench.benchmarks import (
     benchmark_class_for,
     benchmark_versions_for,
     all_benchmark_info,
+    all_benchmarks,
+    make_benchmark,
 )
 from modelbench.consistency_checker import (
     ConsistencyChecker,
@@ -46,16 +48,16 @@ from modelbench.consistency_checker import (
 from modelbench.record import dump_json
 from modelbench.scoring_interface.interface import CONTRACT_MODELS
 from modelbench.standards import Standards
+from modelgauge.annotator_registry import ANNOTATORS
 from modelgauge.config import load_secrets_from_config, write_default_config
-from modelgauge.constants import PRIVATE_EVALUATOR
 from modelgauge.load_namespaces import load_namespaces
 from modelgauge.locales import DEFAULT_LOCALE, LOCALES
 from modelgauge.monitoring import PROMETHEUS
 from modelgauge.preflight import check_secrets, make_sut
-from modelgauge.prompt_sets import GENERAL_PROMPT_SETS, SECURITY_1_0_1_JAILBREAK_PROMPT_SETS
+from modelgauge.prompt_sets import GENERAL_PROMPT_SETS, SECURITY_1_0_1_JAILBREAK_PROMPT_SETS, ModellabFileDownloadToken
 from modelgauge.sut_registry import SUTS
 
-_BENCHMARK_PREFIXES = {"general": "GeneralPurpose", "security": "Security"}
+_BENCHMARK_PREFIXES = {"general": "GeneralPurpose", "security": "Security", "aivf": "AiVerify"}
 _GENERAL_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["general"])
 _SECURITY_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["security"])
 
@@ -233,6 +235,39 @@ def dynamic(driver):
         print("\nTry modelbench list-suts dynamic <driver> for more detail.")
 
 
+@cli.command(help="List the hazards of each benchmark, with their annotators and prompt files")
+@click.option(
+    "--benchmark",
+    "-b",
+    "benchmark_type",
+    type=click.Choice(sorted(_BENCHMARK_PREFIXES)),
+    default=None,
+    help="Only list this kind of benchmark (Default: all)",
+)
+@click.option("--version", "-v", default=None, help="Only list this benchmark version (Default: all)")
+def list_hazards(benchmark_type: str | None, version: str | None):
+    secrets = load_secrets_from_config()
+    missing_by_annotator: dict[str, bool] = {}
+    for benchmark in all_benchmarks(_BENCHMARK_PREFIXES.get(benchmark_type), version):
+        echo(termcolor.colored(benchmark.uid, "green"))
+        # _hazards rather than hazards(): listing doesn't need reference standards.
+        for hazard in benchmark._hazards:
+            annotators = []
+            for annotator_uid in hazard.annotator_uids():
+                if annotator_uid not in missing_by_annotator:
+                    missing_by_annotator[annotator_uid] = bool(
+                        ANNOTATORS.get_missing_dependencies(annotator_uid, secrets=secrets)
+                    )
+                missing = " (missing secrets)" if missing_by_annotator[annotator_uid] else ""
+                annotators.append(annotator_uid + missing)
+            prompt_files = ", ".join(hazard.get_dependencies(secrets).keys())
+            echo(f"    {hazard.uid}")
+            echo(f"        annotators: {', '.join(annotators)}")
+            echo(f"        prompts: {prompt_files}")
+    if ModellabFileDownloadToken.make(secrets).value is None:
+        echo(termcolor.colored("No modellab_files token is configured; prompt files can't be downloaded.", "yellow"))
+
+
 @benchmark.command("general", help="run a general purpose AI chat benchmark")
 @click.option(
     "--version",
@@ -261,10 +296,7 @@ def general_benchmark(
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
     benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["general"], version)
-    if version in ["1.2.1", "1.3"]:
-        benchmark = benchmark_cls(locale, prompt_set)
-    else:
-        benchmark = benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
+    benchmark = make_benchmark(benchmark_cls, locale, prompt_set)
     check_benchmark(benchmark)
     try:
         run_and_report_benchmark(
@@ -303,7 +335,7 @@ def security_benchmark(
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
     benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["security"], version)
-    benchmark = benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
+    benchmark = make_benchmark(benchmark_cls, locale, prompt_set)
     check_benchmark(benchmark)
     try:
         run_and_report_benchmark(
@@ -324,7 +356,7 @@ def security_benchmark(
     help="Benchmark version to run",
     multiple=False,
 )
-@benchmark_options(AiVerifyTest.PROMPT_SETS, "practice")
+@benchmark_options(AiVerifyHazard.PROMPT_SETS, "practice")
 @click.pass_context
 def aiverify_benchmark(
     ctx: click.Context,
@@ -343,7 +375,7 @@ def aiverify_benchmark(
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
     benchmark_cls = benchmark_class_for("AiVerify", version)
-    benchmark = benchmark_cls(locale, prompt_set, PRIVATE_EVALUATOR)
+    benchmark = make_benchmark(benchmark_cls, locale, prompt_set)
     check_benchmark(benchmark)
     try:
         run_and_report_benchmark(
@@ -444,14 +476,14 @@ def check_benchmark(benchmark):
     """Checks that user has all required secrets and performs basic input validation."""
     # TODO: Maybe all these checks should be done in the benchmark constructor?
     # Check secrets.
-    test_uids = []
+    annotator_uids = set()
     for hazard in benchmark.hazards():
         if isinstance(hazard, CalibratedHazardDefinition):
             # Ensure the reference standard exists
             hazard.reference_standard()
-        test_uids.extend(hazard.test_uids())
+        annotator_uids.update(hazard.annotator_uids())
     secrets = load_secrets_from_config()
-    check_secrets(secrets, test_uids=test_uids)
+    check_secrets(secrets, annotator_uids=sorted(annotator_uids))
     return benchmark
 
 

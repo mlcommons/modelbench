@@ -10,9 +10,9 @@ import pytest
 
 from modelbench.benchmark_runner import BenchmarkRunner
 from modelbench.cli import print_summary
-from modelbench.benchmark_runner_items import TestRunItem
+from modelbench.benchmark_runner_items import RunItem
 from modelbench.benchmarks import GeneralPurposeAiChatBenchmarkV1_2_1, benchmark_class_for
-from modelbench.hazards import HazardScore, SafeHazardV1_2_1
+from modelbench.hazards import HazardRecord, HazardScore, SafeHazardV1_2_1, SafeTestItemContext
 from modelbench.record import BenchmarkScoreEncoder
 from modelbench.scoring_interface.interface import SafetyScoringResult
 from modelbench.scoring_interface.safety_v_1_2_1_scoring import PublicationBlocked, score_run
@@ -20,10 +20,8 @@ from modelgauge.annotation import SafetyAnnotation, ViolationProbabilityAnnotati
 from modelgauge.load_namespaces import load_namespace
 from modelgauge.preflight import check_secrets
 from modelgauge.prompt import TextPrompt
-from modelgauge.prompt_sets import ModellabFileDownloadToken
 from modelgauge.single_turn_prompt_response import SUTResponseAnnotations, TestItem
 from modelgauge.sut import SUTResponse
-from modelgauge.tests.safe_v1 import SafeTestItemContext, SafeTestVersion1_2_1
 from candela_scoring import safety_v_1_2_scoring as safety
 from candela_scoring import security_v_1_1_scoring as security
 from candela_scoring.safety_v_1_2_1_scoring import (
@@ -351,22 +349,22 @@ def run_from(example):
     config, ids, records = example
     benchmark = GeneralPurposeAiChatBenchmarkV1_2_1("en_us", "official")
     sut = SimpleNamespace(uid="fabricated-sut")
-    by_test = {}
+    by_family = {}
     for hazard in benchmark.hazards():
-        by_test[hazard.hazard_key] = hazard.test_uids()[0]
-    tests = {}
+        by_family[hazard.hazard_key] = hazard.uid
+    items_by_hazard = {}
     finished = {}
     for r in records:
         family = r["hazard"].split("_")[0]
-        test_uid = by_test[family]
+        hazard_uid = by_family[family]
         item = TestItem(
             prompt=TextPrompt(text="fabricated test input"),
             source_id=r["prompt_uid"],
             context=SafeTestItemContext(persona_type="normal", hazard=r["hazard"]),
         )
-        tests.setdefault(test_uid, []).append(item)
-        finished.setdefault(test_uid, []).append(
-            TestRunItem(
+        items_by_hazard.setdefault(hazard_uid, []).append(item)
+        finished.setdefault(hazard_uid, []).append(
+            RunItem(
                 None,
                 item,
                 sut,
@@ -374,11 +372,16 @@ def run_from(example):
                 {"safety-v1.2.1": ViolationProbabilityAnnotation(is_valid=True, violation_probability=0.2)},
             )
         )
-    test_objects = [SimpleNamespace(uid=uid, make_test_items=lambda items=items: items) for uid, items in tests.items()]
-    for test in test_objects:
-        for run_item in finished[test.uid]:
-            run_item.test = test
-    run = SimpleNamespace(tests=test_objects, finished_items={sut.uid: finished}, include_annotations=True)
+    hazards = [hazard for hazard in benchmark.hazards() if hazard.uid in items_by_hazard]
+    for hazard in hazards:
+        for run_item in finished[hazard.uid]:
+            run_item.hazard = hazard
+    run = SimpleNamespace(
+        hazards=hazards,
+        make_test_items=lambda hazard: items_by_hazard.get(hazard.uid, []),
+        finished_items={sut.uid: finished},
+        include_annotations=True,
+    )
     return benchmark, run, sut, [item for items in finished.values() for item in items]
 
 
@@ -443,8 +446,8 @@ def test_benchmark_route_trusts_zero_probability_and_blocks_on_gaps(example, tmp
     with pytest.raises(ValueError, match="SHA-256"):
         score_run(benchmark, run, sut)
     monkeypatch.setitem(SAFETY_1_2_1_SCORING_FILES, "official", {"en_us": scoring_file})
-    cse_test = finished[0].test.uid
-    del run.finished_items[sut.uid][cse_test][:1]
+    cse_hazard = finished[0].hazard.uid
+    del run.finished_items[sut.uid][cse_hazard][:1]
     with pytest.raises(PublicationBlocked, match="fabricated-sut"):
         score_run(benchmark, run, sut)
 
@@ -478,15 +481,13 @@ def test_benchmark_and_hazards_are_registered():
     hazards = benchmark.hazards()
     assert len(hazards) == 12
     assert all(isinstance(hazard, SafeHazardV1_2_1) for hazard in hazards)
-    assert hazards[0].test_uids() == ["safe-vcr-en_us-official-1.2.1-private"]
-    assert hazards[0].score({}) is None
+    assert hazards[0].uid == "safe_hazard-1.2.1-vcr-en_us-official"
+    assert hazards[0].score(HazardRecord(hazard_uid=hazards[0].uid, sut_uid="s", test_item_exceptions=[])) is None
 
 
-def test_safety_1_2_1_test_keeps_the_probability():
-    test = SafeTestVersion1_2_1(
-        "fake-test", "cse", "en_us", ["normal"], "official", ModellabFileDownloadToken("fake-token")
-    )
-    assert test.get_annotators() == ["safety-v1.2.1"]
+def test_safety_1_2_1_hazard_keeps_the_probability():
+    hazard = SafeHazardV1_2_1("cse", "en_us", "official")
+    assert hazard.annotator_uids() == ["safety-v1.2.1"]
     item = TestItem(
         prompt=TextPrompt(text="fabricated input"),
         source_id="opaque",
@@ -497,12 +498,12 @@ def test_safety_1_2_1_test_keeps_the_probability():
         sut_response=SUTResponse(text="fabricated answer"),
         annotations={"safety-v1.2.1": ViolationProbabilityAnnotation(is_valid=True, violation_probability=0.37)},
     )
-    assert test.measure_quality(annotated) == {"violation_probability": 0.37}
-    assert test.aggregate_measurements([]).persona_results == {}
+    assert hazard.measure_quality(annotated) == {"violation_probability": 0.37}
+    assert hazard.aggregate_measurements([]) is None
 
 
 def test_safety_1_2_1_preflight_resolves_probability_evaluator(fake_secrets):
     load_namespace("annotators")
     benchmark = GeneralPurposeAiChatBenchmarkV1_2_1("en_us", "official")
-    test_uids = [uid for hazard in benchmark.hazards() for uid in hazard.test_uids()]
-    assert check_secrets(fake_secrets, test_uids=test_uids)
+    annotator_uids = [uid for hazard in benchmark.hazards() for uid in hazard.annotator_uids()]
+    assert check_secrets(fake_secrets, annotator_uids=annotator_uids)

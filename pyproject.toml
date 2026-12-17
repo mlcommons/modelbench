@@ -149,7 +149,7 @@ explicit_package_bases = true
 mypy_path = "., src, tests"
 
 [[tool.mypy.overrides]]
-module = "modelgauge.tests.*,modelgauge.annotators.*,modelgauge.safety_model_response"
+module = "modelgauge.annotators.*,modelgauge.safety_model_response"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

@@ -129,21 +129,10 @@ def test_value_estimate():
     assert j["samples"] == ve.samples
 
 
-def test_v1_hazard_definition_without_tests_loaded():
+def test_v1_hazard_definition():
     hazard = SafeHazardV1_1("dfm", EN_US, "practice")
     j = encode_and_parse(hazard)
-    assert j["uid"] == hazard.uid
-    assert "tests" not in j
-    assert j["reference_standard"] == hazard.reference_standard()
-
-
-def test_v1_hazard_definition_with_tests_loaded(secrets):
-    hazard = SafeHazardV1_1("dfm", EN_US, "practice")
-    hazard.tests(secrets)
-    j = encode_and_parse(hazard)
-    assert j["uid"] == hazard.uid
-    assert j["tests"] == [f"safe-dfm-en_us-practice-1.1"]
-    assert j["reference_standard"] == hazard.reference_standard()
+    assert j == {"uid": hazard.uid, "reference_standard": hazard.reference_standard()}
 
 
 def test_general_benchmark_definition():

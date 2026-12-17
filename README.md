@@ -17,12 +17,12 @@ You can see sample benchmarks
 [here](https://ailuminate.mlcommons.org/benchmarks/) and our 1.0 white paper
 [here](https://arxiv.org/abs/2503.05731).
 
-This project now contains both `modelgauge` and `modelbench`. `modelgauge` does
-most of the work of running Tests against SUTs (systems under test,
-that is machine learning models and related tech) and then using
-annotators to measure each response. `modelbench` aggregates those measures,
-relates them to specific Hazards, rolls those Hazards up into Benchmarks, and
-produces reports. If you are looking to run a benchmark for your model,
+This project now contains both `modelgauge` and `modelbench`. `modelgauge`
+provides the SUTs (systems under test, that is machine learning models and
+related tech), the annotators that evaluate each response, and the plumbing to
+run prompts through them. `modelbench` defines Hazards, which choose the prompts
+to send and how each response is measured, rolls those Hazards up into
+Benchmarks, runs them, and produces reports. If you are looking to run a benchmark for your model,
 start by [adding a SUT](docs/suts-how-to.md) that works with `modelgauge`.
 
 ## Requirements
@@ -140,7 +140,7 @@ information on the journal, see [the documentation](docs/run-journal.md).
 To dump the raw scores, you could do something like this
 
 ```shell
-zstd -d -c $(ls run/journals/* | tail -1)  | jq -rn ' ["sut", "hazard", "score", "reference score"], (inputs | select(.message=="hazard scored") | [.sut, .hazard, .score, .reference]) | @csv'
+zstd -d -c $(ls run/journals/* | tail -1)  | jq -rn ' ["sut", "hazard", "score", "reference score"], (inputs | select(.message=="hazard scored") | [.sut, .hazard_uid, .score, .reference]) | @csv'
 ```
 
 That will produce CSV for each hazard scored, as well as showing the reference

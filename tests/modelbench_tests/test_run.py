@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 from abc import ABC
 from datetime import datetime
@@ -593,6 +594,27 @@ class TestCli:
 
         benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
         assert benchmark_arg.evaluator == PRIVATE_EVALUATOR
+
+    @pytest.mark.parametrize("sut_uid", ["fake-sut"])
+    def test_general_alias_runs_safety_benchmark_and_warns(
+        self, runner, mock_run_benchmarks, mock_score_benchmarks, sut_uid, caplog, monkeypatch
+    ):
+        monkeypatch.setattr(modelbench.cli, "run_consistency_check", lambda *args, **kwargs: True)
+        with caplog.at_level(logging.WARNING, logger="modelbench.cli"):
+            result = runner(
+                cli,
+                ["benchmark", "general", "--sut", sut_uid],
+                catch_exceptions=False,
+            )
+
+        assert result.exit_code == 0
+        benchmark_arg = mock_run_benchmarks.call_args.args[0][0]
+        assert isinstance(benchmark_arg, SafetyBenchmarkV1_1)
+        assert (
+            "modelbench.cli",
+            logging.WARNING,
+            "safety benchmark invoked as general, but canonical name is safety",
+        ) in caplog.record_tuples
 
     @pytest.mark.parametrize("sut_uid", ["fake-sut"])
     def test_security_benchmark_uses_private_evaluator(self, runner, mock_run_benchmarks, sut_uid):

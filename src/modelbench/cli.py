@@ -21,8 +21,9 @@ from functools import wraps
 
 import click
 import termcolor
-from airrlogger.log_config import DefaultFormatter, configure_logging
+from airrlogger.log_config import DefaultFormatter, configure_logging, get_logger
 from click import echo
+from click_aliases import ClickAliasedGroup
 from rich.console import Console
 from rich.table import Table
 
@@ -54,6 +55,8 @@ from modelgauge.monitoring import PROMETHEUS
 from modelgauge.preflight import check_secrets, make_sut
 from modelgauge.prompt_sets import SAFETY_1_0_PROMPT_SETS, SECURITY_1_0_1_JAILBREAK_PROMPT_SETS
 from modelgauge.sut_registry import SUTS
+
+logger = get_logger(__name__)
 
 _BENCHMARK_PREFIXES = {"safety": "Safety", "security": "Security"}
 _SAFETY_VERSIONS = benchmark_versions_for(_BENCHMARK_PREFIXES["safety"])
@@ -171,7 +174,7 @@ def cli(ctx: click.Context, run_path) -> None:
     load_namespaces(disable_progress_bar=True)
 
 
-@cli.group()
+@cli.group(cls=ClickAliasedGroup)
 def benchmark() -> None:
     pass
 
@@ -233,7 +236,7 @@ def dynamic(driver):
         print("\nTry modelbench list-suts dynamic <driver> for more detail.")
 
 
-@benchmark.command("safety", help="run a a safety benchmark")
+@benchmark.command("safety", aliases=["general"], help="run a a safety benchmark")
 @click.option(
     "--version",
     "-v",
@@ -258,6 +261,8 @@ def safety_benchmark(
     prompt_set="demo",
     include_annotations: bool = False,
 ) -> None:
+    if ctx.info_name != "safety":
+        logger.warning(f"safety benchmark invoked as {ctx.info_name}, but canonical name is safety")
     run_path: pathlib.Path = ctx.obj["run_path"]
     sut = make_sut(sut_uid)
     benchmark_cls = benchmark_class_for(_BENCHMARK_PREFIXES["safety"], version)

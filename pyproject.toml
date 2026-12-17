@@ -76,6 +76,7 @@ dependencies = [
     "jsonschema>=4.26.0",
     "candela-scoring",
     "pytest-xdist>=3.8.0",
+    "click-aliases>=1.0.7",
 ]
 
 [project.urls]

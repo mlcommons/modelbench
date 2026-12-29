@@ -1,3 +1,4 @@
+import socket
 from queue import Queue
 from unittest.mock import patch, MagicMock
 
@@ -71,6 +72,15 @@ class TestServer:
     @pytest.fixture
     def client(self, server):
         return TestClient(server.app)
+
+    def test_run_raises_when_port_is_in_use(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            port = listener.getsockname()[1]
+
+            with pytest.raises(OSError, match=f"port {port}"):
+                IndirectSUTServer(port).run()
 
     def test_requests(self, client, server, sut_request):
         client_response = client.get("/prompts")
